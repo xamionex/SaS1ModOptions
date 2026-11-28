@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Timers;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.NET.Common;
+
+namespace SaS1ModOptions
+{
+    [BepInPlugin(PluginInfo.PluginGuid, PluginInfo.PluginName, PluginInfo.PluginVersion)]
+    public class SaS1ModOptions : BasePlugin
+    {
+        internal static SaS1ModOptions Instance;
+
+        internal static readonly List<RegisteredConfig> RegisteredConfigs = [];
+
+        internal static ConfigEntry<bool> WrapDown;
+        internal static ConfigEntry<bool> WrapUp;
+        internal static ConfigEntry<bool> RememberLastPosition;
+        internal static ConfigEntry<float> MenuScale;
+        internal static ConfigEntry<string> SwitchModKey;
+        internal static Keybind SwitchModKeyBind;
+
+        private FileSystemWatcher _configWatcher;
+        private Timer _debounceTimer;
+
+        public override void Load()
+        {
+            Instance = this;
+
+            WrapDown = Config.Bind("Navigation", "WrapDown", true,
+                "When on, pressing down on the last setting wraps around to the top of the list.");
+            WrapUp = Config.Bind("Navigation", "WrapUp", true,
+                "When on, pressing up on the top tab row wraps around to the bottom of the list.");
+            RememberLastPosition = Config.Bind("Navigation", "RememberLastPosition", true,
+                "When on, reopening the menu restores the last mod, category and setting.");
+            SwitchModKey = Config.Bind("Navigation", "SwitchModKey", "None|None|0|0|1",
+                "Optional key or button combo that switches to the next mod tab while the menu is open.");
+            MenuScale = Config.Bind("Appearance", "MenuScale", 1.0f,
+                new ConfigDescription("Scales the full screen Mod Options menu. The in game menu uses the pause panel size.",
+                    new AcceptableValueRange<float>(0.5f, 2f)));
+
+            RegisterConfig(WrapDown, "Mod Options", "Navigation", "Wrap Around When Going Down", 1);
+            RegisterConfig(WrapUp, "Mod Options", "Navigation", "Wrap Around When Going Up", 2);
+            RegisterConfig(RememberLastPosition, "Mod Options", "Navigation", "Remember Last Position", 3);
+            RegisterKeybind(SwitchModKey, "Mod Options", "Navigation", "Switch Mod Tab", 4);
+            if (RegisteredConfigs.Count > 0)
+                SwitchModKeyBind = RegisteredConfigs[RegisteredConfigs.Count - 1].Keybind;
+            RegisterConfig(MenuScale, "Mod Options", "Appearance", "Menu Scale", 1);
+
+            StartConfigWatcher();
+
+            HarmonyInstance.PatchAll();
+            Log.LogInfo(PluginInfo.PluginName + " v" + PluginInfo.PluginVersion + " loaded.");
+        }
+
+        public override bool Unload()
+        {
+            if (_configWatcher != null)
+            {
+                _configWatcher.Dispose();
+                _configWatcher = null;
+            }
+
+            if (_debounceTimer != null)
+            {
+                _debounceTimer.Dispose();
+                _debounceTimer = null;
+            }
+
+            HarmonyInstance.UnpatchSelf();
+            return true;
+        }
+
+        private void StartConfigWatcher()
+        {
+            var configDirectory = Path.GetDirectoryName(Config.ConfigFilePath);
+            var configFileName = Path.GetFileName(Config.ConfigFilePath);
+            if (string.IsNullOrEmpty(configDirectory) || string.IsNullOrEmpty(configFileName))
+                return;
+
+            _configWatcher = new FileSystemWatcher(configDirectory, configFileName);
+            _configWatcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size;
+            _configWatcher.EnableRaisingEvents = true;
+            _configWatcher.Changed += OnConfigFileChanged;
+
+            _debounceTimer = new Timer(1000.0);
+            _debounceTimer.AutoReset = false;
+            _debounceTimer.Elapsed += OnConfigReload;
+        }
+
+        private void OnConfigFileChanged(object sender, FileSystemEventArgs e)
+        {
+            if (_debounceTimer == null)
+                return;
+
+            _debounceTimer.Stop();
+            _debounceTimer.Start();
+        }
+
+        private void OnConfigReload(object sender, ElapsedEventArgs e)
+        {
+            try
+            {
+                Config.Reload();
+                Log.LogInfo("Configuration reloaded.");
+            }
+            catch (Exception ex)
+            {
+                Log.LogError("Configuration reload failed: " + ex);
+            }
+        }
+
+        /// <summary>
+        ///     For a global config entry that was registered as perPlayer, returns the player specific entry.
+        ///     The entry is created on first access and falls back to the global value.
+        /// </summary>
+        public static ConfigEntryBase GetPlayerConfigEntry(ConfigEntryBase globalEntry, int playerId)
+        {
+            if (globalEntry == null)
+                return null;
+
+            var registered = RegisteredConfigs.FirstOrDefault(t => t.GlobalEntry == globalEntry);
+
+            if (registered == null)
+            {
+                LogError("Config entry " + globalEntry.Definition.Key + " is not registered with SaS1ModOptions.");
+                return globalEntry;
+            }
+
+            if (registered.IsPerPlayer) return registered.GetEntryForPlayer(playerId);
+            LogWarning("Config entry " + globalEntry.Definition.Key + " is not per-player. Returning the global entry.");
+            return globalEntry;
+
+        }
+
+        private static void LogError(string message)
+        {
+            Instance?.Log.LogError(message);
+        }
+
+        private static void LogWarning(string message)
+        {
+            Instance?.Log.LogWarning(message);
+        }
+
+        public static void RegisterConfig(ConfigEntryBase entry, string modName, string displayName, int order = 0,
+            bool perPlayer = false, string[] acceptableValues = null, bool showAsPercent = false)
+        {
+            RegisterConfig(entry, modName, null, displayName, order, perPlayer, acceptableValues, showAsPercent);
+        }
+
+        public static void RegisterConfig(ConfigEntryBase entry, string modName, string displayName, int order)
+        {
+            RegisterConfig(entry, modName, null, displayName, order, false, null, false);
+        }
+
+        public static void RegisterConfig(ConfigEntryBase entry, string modName, string category, string displayName,
+            int order = 0, bool perPlayer = false, string[] acceptableValues = null, bool showAsPercent = false)
+        {
+            if (entry == null)
+                return;
+
+            RegisteredConfigs.Add(new RegisteredConfig(entry, modName, category, displayName, order, perPlayer,
+                acceptableValues, null, showAsPercent));
+        }
+
+        public static void RegisterKeybind(ConfigEntry<string> entry, string modName, string displayName, int order = 0)
+        {
+            RegisterKeybind(entry, modName, null, displayName, order);
+        }
+
+        public static void RegisterKeybind(ConfigEntry<string> entry, string modName, string category, string displayName,
+            int order = 0)
+        {
+            if (entry == null)
+                return;
+
+            RegisteredConfigs.Add(new RegisteredConfig(entry, modName, category, displayName, order, false, null,
+                new Keybind(entry), false));
+        }
+
+        public sealed class RegisteredConfig(
+            ConfigEntryBase entry,
+            string modName,
+            string category,
+            string displayName,
+            int order,
+            bool perPlayer,
+            string[] acceptableValues,
+            Keybind keybind,
+            bool showAsPercent)
+        {
+            private readonly Dictionary<int, ConfigEntryBase> _playerEntries = new();
+
+            public ConfigEntryBase GlobalEntry { get; private set; } = entry;
+            public string ModName { get; private set; } = modName;
+            public string Category { get; private set; } = string.IsNullOrEmpty(category) ? modName : category;
+            public string DisplayName { get; private set; } = displayName;
+            public int Order { get; private set; } = order;
+            public bool IsPerPlayer { get; private set; } = perPlayer;
+            public bool IsPercent { get; private set; } = showAsPercent;
+            public string[] AcceptableValues { get; private set; } = acceptableValues;
+            public Keybind Keybind { get; private set; } = keybind;
+            public bool IsKeybind => Keybind != null;
+
+            public ConfigEntryBase GetEntryForPlayer(int playerId)
+            {
+                if (!IsPerPlayer)
+                    return GlobalEntry;
+
+                if (_playerEntries.TryGetValue(playerId, out var existing))
+                    return existing;
+
+                var playerKey = GlobalEntry.Definition.Key + "_P" + (playerId + 1);
+                var playerEntry = BindLike(GlobalEntry.ConfigFile, GlobalEntry.SettingType,
+                    GlobalEntry.Definition.Section, playerKey, GlobalEntry.BoxedValue, GlobalEntry.Description);
+                _playerEntries[playerId] = playerEntry;
+                return playerEntry;
+            }
+
+            private static ConfigEntryBase BindLike(ConfigFile file, Type type, string section, string key,
+                object defaultValue, ConfigDescription description)
+            {
+                var methods = typeof(ConfigFile).GetMethods(BindingFlags.Public | BindingFlags.Instance);
+                var bind = (from method in methods where method.Name == "Bind" && method.IsGenericMethodDefinition let parameters = method.GetParameters() where parameters.Length == 3 && parameters[0].ParameterType == typeof(ConfigDefinition) select method).FirstOrDefault();
+
+                if (bind == null)
+                    throw new MissingMethodException("ConfigFile.Bind", "ConfigDefinition, T, ConfigDescription");
+
+                var typed = bind.MakeGenericMethod(type);
+                try
+                {
+                    return (ConfigEntryBase)typed.Invoke(file,
+                        [new ConfigDefinition(section, key), defaultValue, description]);
+                }
+                catch (TargetInvocationException ex)
+                {
+                    throw ex.InnerException ?? ex;
+                }
+            }
+        }
+    }
+}

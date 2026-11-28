@@ -1,0 +1,50 @@
+using BepInEx.Configuration;
+
+namespace SaS1ModOptions
+{
+    /// <summary>
+    ///     Stable entry point for mods that do not reference this assembly.
+    ///     Every parameter that is a BepInEx type is passed as object, so a caller can reach this class by reflection and still work when Mod Options is not installed.
+    ///     Callers should scan AppDomain.CurrentDomain.GetAssemblies() for the type "SaS1ModOptions.SaS1ModOptionsApi" and invoke the methods by name.
+    /// </summary>
+    public static class SaS1ModOptionsApi
+    {
+        /// <summary>
+        ///     Registers a config entry.
+        ///     Returns false when the entry is null, the entry is not a ConfigEntryBase, or the mod name or display name is empty.
+        /// </summary>
+        public static bool Register(object entry, string modName, string category, string displayName,
+            int order, bool perPlayer, string[] acceptableValues, bool showAsPercent)
+        {
+            if (entry is not ConfigEntryBase configEntry || string.IsNullOrEmpty(modName) || string.IsNullOrEmpty(displayName))
+                return false;
+
+            SaS1ModOptions.RegisterConfig(configEntry, modName, category, displayName, order, perPlayer,
+                acceptableValues, showAsPercent);
+            return true;
+        }
+
+        /// <summary>
+        ///     Registers a keybind config entry.
+        ///     The entry must use the "KbMod|KbKey|PadMod|PadButton|Enabled" string format.
+        /// </summary>
+        public static bool RegisterKeybind(object entry, string modName, string category, string displayName,
+            int order)
+        {
+            if (entry is not ConfigEntry<string> configEntry || string.IsNullOrEmpty(modName) || string.IsNullOrEmpty(displayName))
+                return false;
+
+            SaS1ModOptions.RegisterKeybind(configEntry, modName, category, displayName, order);
+            return true;
+        }
+
+        /// <summary>
+        ///     Returns the ConfigEntryBase that belongs to a player for a per-player entry, creating it on first access.
+        ///     Returns the global entry for entries that are not per-player.
+        /// </summary>
+        public static object GetPlayerEntry(object entry, int playerId)
+        {
+            return entry is not ConfigEntryBase configEntry ? null : SaS1ModOptions.GetPlayerConfigEntry(configEntry, playerId);
+        }
+    }
+}
