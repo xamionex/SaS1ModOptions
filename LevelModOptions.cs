@@ -66,6 +66,9 @@ namespace SaS1ModOptions
         private SaS1ModOptions.RegisteredConfig _rebindingConfig;
         private Keybind.Capture _rebindCapture;
 
+        private SaS1ModOptions.RegisteredConfig _colorEditConfig;
+        private int _colorComponent;
+
         private Rectangle[] _modTabHitRects = [];
         private Rectangle[] _catTabHitRects = [];
         private readonly List<ItemHit> _itemHitRects = [];
@@ -98,6 +101,8 @@ namespace SaS1ModOptions
             _currentPlayerId = p.ID;
             _rebindingConfig = null;
             _rebindCapture = null;
+            _colorEditConfig = null;
+            _colorComponent = 0;
             _fast = false;
             _tabFocus = TabFocus.List;
             _lastInputFrame = -1;
@@ -200,7 +205,7 @@ namespace SaS1ModOptions
             _fast = false;
         }
 
-        private void SwitchMod(int direction)
+        private void SwitchMod(int direction, bool lastCategory = false)
         {
             if (_modTabs.Count == 0)
                 return;
@@ -208,8 +213,15 @@ namespace SaS1ModOptions
             _currentModIndex = (_currentModIndex + direction + _modTabs.Count) % _modTabs.Count;
             _lastModIndex = _currentModIndex;
             _currentCatIndex = 0;
-            RememberCategory();
             RefreshDisplayedConfigs();
+
+            if (lastCategory && _catTabs.Count > 1)
+            {
+                _currentCatIndex = _catTabs.Count - 1;
+                RefreshDisplayedConfigs();
+            }
+
+            RememberCategory();
             EnsureVisible();
         }
 
@@ -220,7 +232,8 @@ namespace SaS1ModOptions
                 var next = _currentCatIndex + direction;
                 if (next < 0 || next >= _catTabs.Count)
                 {
-                    SwitchMod(direction);
+                    // Wrapping left lands on the last category of the previous mod.
+                    SwitchMod(direction, next < 0);
                     return;
                 }
 
@@ -231,7 +244,7 @@ namespace SaS1ModOptions
                 return;
             }
 
-            SwitchMod(direction);
+            SwitchMod(direction, direction < 0);
         }
 
         private void SwitchTab(int direction)
@@ -239,11 +252,11 @@ namespace SaS1ModOptions
             var hasCategories = _catTabs.Count > 1;
 
             if (_tabFocus == TabFocus.Mods)
-                SwitchMod(direction);
+                SwitchMod(direction, direction < 0);
             else if (hasCategories)
                 CycleCategories(direction);
             else
-                SwitchMod(direction);
+                SwitchMod(direction, direction < 0);
 
             MenuSound.PlaySelect();
         }
@@ -325,6 +338,12 @@ namespace SaS1ModOptions
             {
                 if (p.keyBCancel)
                     Close(p);
+                return;
+            }
+
+            if (_colorEditConfig != null)
+            {
+                HandleColorEditInput(p);
                 return;
             }
 
@@ -500,6 +519,12 @@ namespace SaS1ModOptions
                 if (config.IsKeybind)
                     return;
 
+                if (IsColorConfig(config))
+                {
+                    BeginColorEdit(config);
+                    return;
+                }
+
                 if (IsBool(config) || IsEnumOrList(config))
                 {
                     ChangeValue(config, true, false);
@@ -515,6 +540,12 @@ namespace SaS1ModOptions
             
             if (config.IsKeybind)
                 return;
+
+            if (IsColorConfig(config))
+            {
+                BeginColorEdit(config);
+                return;
+            }
 
             ChangeValue(config, p.keyRight, _fast);
         }
@@ -680,6 +711,10 @@ namespace SaS1ModOptions
                         MenuSound.PlaySelect();
                     }
                 }
+                else if (IsColorConfig(config))
+                {
+                    BeginColorEdit(config);
+                }
                 else
                 {
                     ChangeValue(config, leftClick, _fast);
@@ -787,6 +822,181 @@ namespace SaS1ModOptions
         {
             _rebindingConfig = null;
             _rebindCapture = null;
+        }
+
+        private void BeginColorEdit(SaS1ModOptions.RegisteredConfig config)
+        {
+            _colorEditConfig = config;
+            _colorComponent = 0;
+            _fast = false;
+            MenuSound.PlayAccept();
+        }
+
+        private void HandleColorEditInput(Player p)
+        {
+            var config = _colorEditConfig;
+            if (config == null)
+                return;
+
+            if (p.keyBCancel)
+            {
+                _colorEditConfig = null;
+                if (GameStateManager.gameState != 1)
+                    MenuSound.PlayCancel();
+                return;
+            }
+
+            if (p.keyAccept || p.keyYToggle)
+            {
+                _fast = !_fast;
+                MenuSound.PlaySelect();
+                return;
+            }
+
+            if (p.keyLeft || p.keyRight)
+            {
+                _colorComponent = (_colorComponent + (p.keyRight ? 1 : 3)) % 4;
+                MenuSound.PlaySelect();
+                return;
+            }
+
+            if (p.keyUp || p.keyDown)
+            {
+                AdjustColor(config, p.keyUp, _fast);
+                MenuSound.PlaySelect();
+                return;
+            }
+
+            if (p.ID != GameStateManager.mainPlayerIdx || !MouseMgr.isActive)
+                return;
+
+            var wheelUp = MouseMgr.isScrollUp > 0f;
+            var wheelDown = MouseMgr.isScrollDown > 0f;
+            if (wheelUp || wheelDown)
+            {
+                MouseMgr.isScrollUp = 0f;
+                MouseMgr.isScrollDown = 0f;
+                AdjustColor(config, wheelDown, _fast);
+                MenuSound.PlaySelect();
+                return;
+            }
+
+            var leftClick = MouseMgr.isClick;
+            var rightClick = MouseMgr.isRightClick;
+            if (!leftClick && !rightClick)
+                return;
+
+            MouseMgr.isClick = false;
+            MouseMgr.isRightClick = false;
+
+            if (!TryGetSelectedRowRect(out var row) || !PointInRect(MouseMgr.mLoc, row))
+                return;
+
+            AdjustColor(config, leftClick, _fast);
+            MenuSound.PlaySelect();
+        }
+
+        private void AdjustColor(SaS1ModOptions.RegisteredConfig config, bool increase, bool fast)
+        {
+            var entry = GetActiveEntry(config);
+            if (!TryParseColor(entry.BoxedValue as string, out var r, out var g, out var b, out var a))
+                return;
+
+            var direction = increase ? 1f : -1f;
+            switch (_colorComponent)
+            {
+                case 0:
+                    r = ClampFloat(r + direction * (fast ? 10f : 1f), 0f, 255f);
+                    break;
+                case 1:
+                    g = ClampFloat(g + direction * (fast ? 10f : 1f), 0f, 255f);
+                    break;
+                case 2:
+                    b = ClampFloat(b + direction * (fast ? 10f : 1f), 0f, 255f);
+                    break;
+                default:
+                    a = ClampFloat(a + direction * (fast ? 0.1f : 0.01f), 0f, 1f);
+                    break;
+            }
+
+            entry.BoxedValue = FormatColor(r, g, b, a);
+            entry.ConfigFile.Save();
+        }
+
+        private static bool TryParseColor(string text, out float r, out float g, out float b, out float a)
+        {
+            r = 0f;
+            g = 0f;
+            b = 0f;
+            a = 1f;
+
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            var parts = text.Split(',');
+            if (parts.Length != 4)
+                return false;
+
+            if (!float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out r) ||
+                !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out g) ||
+                !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out b) ||
+                !float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out a))
+                return false;
+
+            return r is >= 0f and <= 255f && g is >= 0f and <= 255f &&
+                   b is >= 0f and <= 255f && a is >= 0f and <= 1f;
+        }
+
+        private static string FormatColor(float r, float g, float b, float a)
+        {
+            r = ClampFloat(r, 0f, 255f);
+            g = ClampFloat(g, 0f, 255f);
+            b = ClampFloat(b, 0f, 255f);
+            a = ClampFloat(a, 0f, 1f);
+
+            return Math.Round(r, MidpointRounding.AwayFromZero)
+                       .ToString("0", CultureInfo.InvariantCulture) + "," +
+                   Math.Round(g, MidpointRounding.AwayFromZero)
+                       .ToString("0", CultureInfo.InvariantCulture) + "," +
+                   Math.Round(b, MidpointRounding.AwayFromZero)
+                       .ToString("0", CultureInfo.InvariantCulture) + "," +
+                   a.ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        private bool IsColorConfig(SaS1ModOptions.RegisteredConfig config)
+        {
+            if (config == null || config.IsKeybind)
+                return false;
+
+            var entry = GetActiveEntry(config);
+            if (entry.SettingType != typeof(string))
+                return false;
+            if (config.AcceptableValues is { Length: > 0 })
+                return false;
+
+            return TryParseColor(entry.BoxedValue as string, out _, out _, out _, out _);
+        }
+
+        private static float ClampFloat(float value, float min, float max)
+        {
+            if (value < min)
+                return min;
+            return value > max ? max : value;
+        }
+
+        private bool TryGetSelectedRowRect(out Rectangle rect)
+        {
+            foreach (var hit in _itemHitRects)
+            {
+                if (hit.Index != _selectedIndex)
+                    continue;
+
+                rect = hit.Rect;
+                return true;
+            }
+
+            rect = default;
+            return false;
         }
 
         private void ResetOption(SaS1ModOptions.RegisteredConfig config)
@@ -970,6 +1180,26 @@ namespace SaS1ModOptions
             }
 
             var entry = GetActiveEntry(config);
+            if (IsColorConfig(config))
+            {
+                if (!TryParseColor(entry.BoxedValue as string, out var r, out var g, out var b, out var a))
+                    return entry.BoxedValue as string ?? "None";
+
+                var red = Math.Round(r).ToString("0", CultureInfo.InvariantCulture);
+                var green = Math.Round(g).ToString("0", CultureInfo.InvariantCulture);
+                var blue = Math.Round(b).ToString("0", CultureInfo.InvariantCulture);
+                var alpha = a.ToString("0.##", CultureInfo.InvariantCulture);
+
+                if (_colorEditConfig == config)
+                {
+                    var parts = new[] { red, green, blue, alpha };
+                    parts[_colorComponent] = "[" + parts[_colorComponent] + "]";
+                    return string.Join(",", parts);
+                }
+
+                return red + "," + green + "," + blue + "," + alpha;
+            }
+
             if (entry.SettingType == typeof(bool))
                 return (bool)entry.BoxedValue ? "On" : "Off";
 
@@ -1208,12 +1438,26 @@ namespace SaS1ModOptions
             var left = inner.X + 4f * s;
             var width = inner.Width - 8f * s;
 
-            var controls1 = keyboard
-                ? "Shift/Ctrl: Mod Tabs   |   Tab/Z/X: Tabs"
-                : "[lt][rt]: Mod Tabs   |   [lb][rb]: Tabs";
-            var controls2 = keyboard
-                ? "Enter: Change   |   Backspace: Reset   |   Esc: Back"
-                : "[a]: Change   |   [x]: Reset   |   [b]: Back";
+            string controls1;
+            string controls2;
+            if (_colorEditConfig != null)
+            {
+                controls1 = keyboard
+                    ? "Editing color   |   Left/Right: Channel   |   Up/Down: Value"
+                    : "Editing color   |   [dpad]: Channel / Value";
+                controls2 = keyboard
+                    ? "Enter: Fast (" + (_fast ? "On" : "Off") + ")   |   Esc: Done"
+                    : "[a]: Fast (" + (_fast ? "On" : "Off") + ")   |   [b]: Done";
+            }
+            else
+            {
+                controls1 = keyboard
+                    ? "Shift/Ctrl: Mod Tabs   |   Tab/Z/X: Tabs"
+                    : "[lt][rt]: Mod Tabs   |   [lb][rb]: Tabs";
+                controls2 = keyboard
+                    ? "Enter: Change   |   Backspace: Reset   |   Esc: Back"
+                    : "[a]: Change   |   [x]: Reset   |   [b]: Back";
+            }
 
             DrawText(controls1, new Vector2(left, y),
                 new Color(0.68f, 0.68f, 0.68f, alpha), size, 0, width, p,
@@ -1226,7 +1470,11 @@ namespace SaS1ModOptions
             y += line;
 
             var description = "";
-            if (_displayedConfigs.Count > 0)
+            if (_colorEditConfig != null)
+            {
+                description = "Color format R,G,B,A. R, G and B are 0 to 255. A is 0 to 1.";
+            }
+            else if (_displayedConfigs.Count > 0)
             {
                 var entry = GetActiveEntry(_displayedConfigs[_selectedIndex]);
                 if (entry is { Description: not null })

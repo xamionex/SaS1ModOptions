@@ -14,7 +14,7 @@ This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It r
 ## Features
 
 - Mod tabs and category tabs, with paging when the labels do not fit.
-- Bool, number, list and keybind rows.
+- Bool, number, list, color and keybind rows.
 - Per-player settings stored as `_P1` and `_P2` entries.
 - Settings live in `BepInEx/config/amione.SaS1ModOptions.cfg`.
 - Other mods can register settings through `SaS1ModOptionsApi` without a hard reference.
@@ -22,19 +22,25 @@ This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It r
 ## Install
 
 1. Install SaltedBepInEx and check that the game starts through `run_bepinex.sh`.
-2. Copy `amione.SaS1ModOptions.dll` into `BepInEx/plugins`.
+2. Copy `amione.SaS1ModOptions.dll` into `BepInEx/plugins/SaS1ModOptions/`.
 3. Start the game and open "Mods" in the main menu, pause menu or options menu.
 
 ## Controls
 
 - Up and Down, or D-pad and left stick: move through the list.
 - Left and Right: change a value, or switch category tabs when the category row is focused.
-- Enter and Space, or A: accept. On a keybind row this starts capture.
+- Enter and Space, or A: accept. On a keybind row this starts capture. On a color row this opens
+  the channel editor. Left and Right also open the color editor.
 - Backspace, or X: reset the selected entry.
 - Escape, or B: cancel capture or leave the menu.
 - Tab, LB and RB: switch the focused tab.
 - Shift, Ctrl, LT and RT: switch mod tabs.
+- Color rows: Left and Right select R, G, B or A. Up and Down change the selected channel. Enter,
+  Space or A toggles Fast on and off. Escape or B closes the editor. The mouse wheel and left or
+  right click change the active channel.
 - Mouse hover selects, left click accepts, right click decreases, and the wheel scrolls.
+- Wrapping left from the first category of a mod lands on the last category of the previous mod,
+  including when that mod has no category tabs.
 
 ## Config
 
@@ -44,6 +50,9 @@ This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It r
 - `MenuScale`: size of the full screen main menu panel.
 
 Keybinds use `KbMod|KbKey|PadMod|PadButton|Enabled`. `None` or `0` means unset.
+
+Color strings use `R,G,B,A` with R, G and B in 0-255 and A in 0-1. A string with four numeric
+parts in those ranges is edited as a color row.
 
 ## Build
 

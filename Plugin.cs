@@ -158,6 +158,10 @@ namespace SaS1ModOptions
             RegisterConfig(entry, modName, null, displayName, order, false, null, false);
         }
 
+        /// <summary>
+        ///     String entries whose value is four comma separated numbers in R,G,B,A format are
+        ///     shown as color rows with a channel editor. R, G and B use 0-255, A uses 0-1.
+        /// </summary>
         public static void RegisterConfig(ConfigEntryBase entry, string modName, string category, string displayName,
             int order = 0, bool perPlayer = false, string[] acceptableValues = null, bool showAsPercent = false)
         {
