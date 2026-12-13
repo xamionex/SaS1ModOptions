@@ -1172,6 +1172,15 @@ namespace SaS1ModOptions
                    config.AcceptableValues.Length > 0;
         }
 
+        private bool IsNumericConfig(SaS1ModOptions.RegisteredConfig config)
+        {
+            if (config == null || config.IsKeybind || IsBool(config) || IsEnumOrList(config) ||
+                IsColorConfig(config))
+                return false;
+
+            return IsNumeric(GetActiveEntry(config).SettingType);
+        }
+
         private string FormatValue(SaS1ModOptions.RegisteredConfig config)
         {
             if (config.IsKeybind)
@@ -1438,6 +1447,11 @@ namespace SaS1ModOptions
             var left = inner.X + 4f * s;
             var width = inner.Width - 8f * s;
 
+            var selectedConfig = _displayedConfigs.Count > 0 && _selectedIndex >= 0 &&
+                                 _selectedIndex < _displayedConfigs.Count
+                ? _displayedConfigs[_selectedIndex]
+                : null;
+
             string controls1;
             string controls2;
             if (_colorEditConfig != null)
@@ -1447,21 +1461,34 @@ namespace SaS1ModOptions
                     : "Editing color   |   [dpad]: Channel / Value";
                 controls2 = keyboard
                     ? "Enter: Fast (" + (_fast ? "On" : "Off") + ")   |   Esc: Done"
-                    : "[a]: Fast (" + (_fast ? "On" : "Off") + ")   |   [b]: Done";
+                    : "[a] : Fast (" + (_fast ? "On" : "Off") + ")   |   [b] : Done";
             }
             else
             {
                 controls1 = keyboard
                     ? "Shift/Ctrl: Mod Tabs   |   Tab/Z/X: Tabs"
-                    : "[lt][rt]: Mod Tabs   |   [lb][rb]: Tabs";
-                controls2 = keyboard
-                    ? "Enter: Change   |   Backspace: Reset   |   Esc: Back"
-                    : "[a]: Change   |   [x]: Reset   |   [b]: Back";
+                    : "[lt]  [rt]: Mod Tabs   |   [lb]  [rb]: Tabs";
+
+                var fastHint = "Fast (" + (_fast ? "On" : "Off") + ")";
+                if (IsNumericConfig(selectedConfig))
+                {
+                    controls2 = keyboard
+                        ? "Enter: " + fastHint + "   |   Backspace: Reset   |   Esc: Back"
+                        : "[a] : " + fastHint + "   |   [x] : Reset   |   [b] : Back";
+                }
+                else
+                {
+                    controls2 = keyboard
+                        ? "Enter: Change   |   Backspace: Reset   |   Esc: Back"
+                        : "[a] : Change   |   [x] : Reset   |   [b] : Back";
+                }
             }
 
+            // Tab switching uses the hardcoded shoulder and trigger buttons, so draw those glyphs
+            // statically. Resolving them through the player's keybinds (replaceIcons = 6) can show
+            // an unrelated button after a remap.
             DrawText(controls1, new Vector2(left, y),
-                new Color(0.68f, 0.68f, 0.68f, alpha), size, 0, width, p,
-                keyboard ? 1 : 6);
+                new Color(0.68f, 0.68f, 0.68f, alpha), size, 0, width, p, 0);
             y += line;
 
             DrawText(controls2, new Vector2(left, y),
