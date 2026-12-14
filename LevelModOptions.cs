@@ -1259,6 +1259,19 @@ namespace SaS1ModOptions
             if (inner.Width < 40 || inner.Height < 40)
                 return;
 
+            var description = SelectedDescription();
+            var tooltipLineHeight = Math.Max(10, (int)(BaseFooterLine * s));
+            var tooltipLines = WrapText(description, 0.40f * s, panel.Width - 20f * s, p, 2);
+            var tooltipHeight = tooltipLines.Length == 0 ? 0 : tooltipLines.Length * tooltipLineHeight + (int)(22f * s);
+            var tooltipGap = Math.Max(4, (int)(8f * s));
+            var tooltipOverflow = panel.Bottom + tooltipGap + tooltipHeight - (int)ScrollManager.screenSize.Y;
+            if (tooltipOverflow > 0)
+            {
+                var shift = Math.Min(tooltipOverflow, Math.Max(0, panel.Y - 8));
+                panel.Y -= shift;
+                inner.Y -= shift;
+            }
+
             SpriteTools.sprite.Draw(Game1.nullTex, panel,
                 new Color(0.02f, 0.02f, 0.03f, 0.94f * alpha));
             InterfaceRender.DrawRect(panel, alpha, 1);
@@ -1289,7 +1302,7 @@ namespace SaS1ModOptions
             y += gap;
 
             var keyboard = IsKeyboardActive(p);
-            const int footerLines = 4;
+            const int footerLines = 2;
             var footerHeight = Math.Max(30, (int)((BaseFooterLine * footerLines + 6f) * s));
             var footerTop = inner.Bottom - footerHeight;
             var listTop = y;
@@ -1386,6 +1399,45 @@ namespace SaS1ModOptions
             }
 
             DrawFooter(inner, footerTop, s, p, keyboard);
+            DrawTooltip(panel, tooltipLines, tooltipLineHeight, s, p);
+        }
+
+        private string SelectedDescription()
+        {
+            if (_colorEditConfig != null)
+            {
+                return "Color format R,G,B,A. R, G and B are 0 to 255. A is 0 to 1.";
+            }
+            if (_displayedConfigs.Count == 0 || _selectedIndex < 0 || _selectedIndex >= _displayedConfigs.Count)
+            {
+                return string.Empty;
+            }
+            var entry = GetActiveEntry(_displayedConfigs[_selectedIndex]);
+            return entry?.Description?.Description ?? string.Empty;
+        }
+
+        private void DrawTooltip(Rectangle panel, string[] lines, int lineHeight, float s, Player p)
+        {
+            if (lines.Length == 0)
+            {
+                return;
+            }
+            var pad = (int)(10f * s);
+            var height = lines.Length * lineHeight + (int)(22f * s);
+            var y = panel.Bottom + (int)(8f * s);
+            var bottom = (int)ScrollManager.screenSize.Y - 8;
+            if (y + height > bottom)
+            {
+                y = Math.Max(8, bottom - height);
+            }
+            var box = new Rectangle(panel.X, y, panel.Width, height);
+            SpriteTools.sprite.Draw(Game1.nullTex, box, new Color(0f, 0f, 0f, 0.82f * alpha));
+            InterfaceRender.DrawRect(box, alpha * 0.9f, 1);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                DrawText(lines[i], new Vector2(box.X + pad, y + (int)(18f * s) + i * lineHeight),
+                    new Color(0.92f, 0.9f, 0.82f, alpha), 0.40f * s, 0, box.Width - pad * 2, p);
+            }
         }
 
         private static Rectangle GetPanelRect(Rectangle dRect)
@@ -1476,7 +1528,6 @@ namespace SaS1ModOptions
         {
             var line = BaseFooterLine * s;
             var size = 0.45f * s;
-            var descriptionSize = 0.40f * s;
             var y = footerTop + line * 0.7f;
             var left = inner.X + 4f * s;
             var width = inner.Width - 8f * s;
@@ -1528,28 +1579,6 @@ namespace SaS1ModOptions
             DrawText(controls2, new Vector2(left, y),
                 new Color(0.68f, 0.68f, 0.68f, alpha), size, 0, width, p,
                 keyboard ? 1 : 6);
-            y += line;
-
-            var description = "";
-            if (_colorEditConfig != null)
-            {
-                description = "Color format R,G,B,A. R, G and B are 0 to 255. A is 0 to 1.";
-            }
-            else if (_displayedConfigs.Count > 0)
-            {
-                var entry = GetActiveEntry(_displayedConfigs[_selectedIndex]);
-                if (entry is { Description: not null })
-                    description = entry.Description.Description ?? "";
-            }
-
-            description = description.Replace("\r", " ").Replace("\n", " ");
-            var lines = WrapText(description, descriptionSize, width, p, 2);
-            foreach (var textLine in lines)
-            {
-                DrawText(textLine, new Vector2(left, y),
-                    new Color(0.58f, 0.58f, 0.58f, alpha), descriptionSize, 0, width, p);
-                y += line;
-            }
         }
 
         private static string[] WrapText(string text, float size, float maxWidth, Player p, int maxLines)
