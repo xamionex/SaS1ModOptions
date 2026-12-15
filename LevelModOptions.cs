@@ -666,10 +666,8 @@ namespace SaS1ModOptions
 
             foreach (var hit in _itemHitRects.Where(hit => PointInRect(mouse, hit.Rect)))
             {
-                if (_edgeScrolling && !leftClick && !rightClick)
-                    continue;
-
-                switch (moved)
+                var hoverMoved = moved || _edgeScrolling;
+                switch (hoverMoved)
                 {
                     case true when hit.Index != _selectedIndex:
                         SetSelected(hit.Index);
