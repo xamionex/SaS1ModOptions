@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using DialogEdit;
 using HarmonyLib;
+using Microsoft.Xna.Framework;
 using ProjectTower.gamestate;
+using ProjectTower.hud;
 using ProjectTower.menu;
 using ProjectTower.menu.levels;
 using ProjectTower.player;
@@ -26,6 +28,10 @@ namespace SaS1ModOptions
         private const int MainLevel = 1;
         private const int PauseLevel = 17;
         private const int OptionsLevel = 19;
+        private const int PausePanelCategory = 26;
+
+        private static readonly Action<MenuMgr, float, Rectangle> DrawMenus =
+            AccessTools.MethodDelegate<Action<MenuMgr, float, Rectangle>>(AccessTools.Method(typeof(MenuMgr), "Draw"));
 
         // The language screen rewrites the Options menu by hardcoded index, which lands on the inserted Mods row.
         // Keep the inserted item reference so the postfix can restore its text.
@@ -216,6 +222,32 @@ namespace SaS1ModOptions
 
             return false;
 
+        }
+
+        /// <summary>
+        ///     The pause panel draws the vanilla select and back hint below any menu it hosts, under the Mod Options tooltip.
+        ///     While this menu is visible, draw only the panel and its menus because the menu has its own controls footer.
+        ///     __runOriginal is false when another menu mod already drew the panel.
+        /// </summary>
+        [HarmonyPatch(typeof(InvPicker), "Draw")]
+        [HarmonyPrefix]
+        // ReSharper disable InconsistentNaming
+        public static bool InvPicker_Draw_Prefix(InvPicker __instance, float scale, Rectangle dRect, Player ___p,
+            bool __runOriginal)
+        // ReSharper restore InconsistentNaming
+        {
+            if (!__runOriginal)
+                return false;
+
+            var levels = ___p?.menuMgr?.menuLevel;
+            if (__instance.category != PausePanelCategory || levels == null || levels.Length <= ModOptionsLevel ||
+                levels[ModOptionsLevel].alpha <= 0f)
+                return true;
+
+            dRect.X += (int)(__instance.alpha * 20f);
+            InterfaceRender.DrawRect(dRect, __instance.alpha * 0.7f, 4);
+            DrawMenus(___p.menuMgr, scale, dRect);
+            return false;
         }
 
         private static void Open(Player p)
