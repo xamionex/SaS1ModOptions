@@ -5,7 +5,7 @@
         <AssemblyName>amione.SaS1ModOptions</AssemblyName>
         <Product>SaS1ModOptions</Product>
         <ProductDescription>Adds in-game options for SaS1 mods, does nothing by itself</ProductDescription>
-        <Version>1.1.3</Version>
+        <Version>1.1.4</Version>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <LangVersion>latest</LangVersion>
         <RestoreAdditionalProjectSources>
