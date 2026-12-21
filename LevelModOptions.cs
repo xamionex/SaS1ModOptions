@@ -734,11 +734,13 @@ namespace SaS1ModOptions
             return point.X > rect.X && point.X < rect.Right && point.Y > rect.Y && point.Y < rect.Bottom;
         }
 
+        // A player without a controller gets none, and Player 1 gets none while sharing a controller with the co-op player, because the game gives a shared controller to the co-op player.
         private static GamePadState GetPlayerGamePad(Player p)
         {
             var index = p.gamepadIdx;
-            if (index is < 0 or > 3)
-                index = 0;
+            if (index is < 0 or > 3 ||
+                GameStateManager.IsGamepadUsedByCoopPlayer(p.ID == GameStateManager.mainPlayerIdx ? 0 : 1, index))
+                return default;
 
             return GamePad.GetState((PlayerIndex)index);
         }
