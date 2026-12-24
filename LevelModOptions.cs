@@ -199,7 +199,7 @@ namespace SaS1ModOptions
             }
 
             var cat = _catTabs[_currentCatIndex];
-            _displayedConfigs = [.. _allConfigs.Where(cfg => cfg.ModName == mod && cfg.Category == cat)];
+            _displayedConfigs = [.. _allConfigs.Where(cfg => cfg.ModName == mod && cfg.Category == cat && cfg.IsVisible)];
 
             var selectedIndex = 0;
             if (SaS1ModOptions.RememberLastPosition.Value)
@@ -212,6 +212,30 @@ namespace SaS1ModOptions
             _selectedIndex = selectedIndex;
             _scrollIndex = 0;
             _fast = false;
+        }
+
+        /// <summary>
+        ///     Applies button rows that were shown or hidden while the menu is open, keeping the same row selected.
+        /// </summary>
+        private void RefreshVisibleRows()
+        {
+            if (_modTabs.Count == 0 || _catTabs.Count == 0)
+                return;
+
+            var mod = _modTabs[_currentModIndex];
+            var cat = _catTabs[_currentCatIndex];
+            List<SaS1ModOptions.RegisteredConfig> rows =
+                [.. _allConfigs.Where(cfg => cfg.ModName == mod && cfg.Category == cat && cfg.IsVisible)];
+            if (rows.SequenceEqual(_displayedConfigs))
+                return;
+
+            var selected = _selectedIndex < _displayedConfigs.Count ? _displayedConfigs[_selectedIndex] : null;
+            _displayedConfigs = rows;
+            // The recorded rects belong to the old rows, the next Draw records them again.
+            _itemHitRects.Clear();
+            var index = rows.IndexOf(selected);
+            SetSelected(index >= 0 ? index : _selectedIndex);
+            EnsureVisible();
         }
 
         private void SwitchMod(int direction, bool lastCategory = false)
@@ -356,6 +380,8 @@ namespace SaS1ModOptions
                 return;
             }
 
+            RefreshVisibleRows();
+
             if (HandleMouseInput(p))
                 return;
 
@@ -497,6 +523,13 @@ namespace SaS1ModOptions
                 return;
 
             var config = _displayedConfigs[_selectedIndex];
+
+            if (config.Action != null)
+            {
+                if (p.keyAccept)
+                    RunAction(config);
+                return;
+            }
 
             // Backspace and the controller X button both raise keyXInfo.
             // Keyboard Tab also raises it, but that case was consumed by the tab handling above.
@@ -701,7 +734,12 @@ namespace SaS1ModOptions
                     return true;
 
                 var config = _displayedConfigs[_selectedIndex];
-                if (config.IsKeybind)
+                if (config.Action != null)
+                {
+                    if (leftClick)
+                        RunAction(config);
+                }
+                else if (config.IsKeybind)
                 {
                     if (leftClick)
                     {
@@ -790,6 +828,12 @@ namespace SaS1ModOptions
             var parent = showParent;
             if (parent >= 0 && parent < p.menuMgr.menuLevel.Length)
                 p.menuMgr.DoLevelTrans(parent);
+        }
+
+        private static void RunAction(SaS1ModOptions.RegisteredConfig config)
+        {
+            MenuSound.PlayAccept();
+            config.Action.Activate();
         }
 
         private void BeginRebind(Player p, SaS1ModOptions.RegisteredConfig config)
@@ -969,7 +1013,7 @@ namespace SaS1ModOptions
 
         private bool IsColorConfig(SaS1ModOptions.RegisteredConfig config)
         {
-            if (config == null || config.IsKeybind)
+            if (config == null || config.IsKeybind || config.Action != null)
                 return false;
 
             var entry = GetActiveEntry(config);
@@ -1178,7 +1222,7 @@ namespace SaS1ModOptions
 
         private bool IsNumericConfig(SaS1ModOptions.RegisteredConfig config)
         {
-            if (config == null || config.IsKeybind || IsBool(config) || IsEnumOrList(config) ||
+            if (config == null || config.IsKeybind || config.Action != null || IsBool(config) || IsEnumOrList(config) ||
                 IsColorConfig(config))
                 return false;
 
@@ -1187,6 +1231,9 @@ namespace SaS1ModOptions
 
         private string FormatValue(SaS1ModOptions.RegisteredConfig config)
         {
+            if (config.Action != null)
+                return config.Action.Value;
+
             if (config.IsKeybind)
             {
                 return _rebindingConfig == config ? "Press input... (Esc cancels)" : config.Keybind.DisplayString();
@@ -1412,7 +1459,12 @@ namespace SaS1ModOptions
             {
                 return string.Empty;
             }
-            var entry = GetActiveEntry(_displayedConfigs[_selectedIndex]);
+            var config = _displayedConfigs[_selectedIndex];
+            if (config.Action != null)
+            {
+                return config.Action.Description;
+            }
+            var entry = GetActiveEntry(config);
             return entry?.Description?.Description ?? string.Empty;
         }
 
@@ -1560,6 +1612,12 @@ namespace SaS1ModOptions
                     controls2 = keyboard
                         ? "Enter: " + fastHint + "   |   Backspace: Reset   |   Esc: Back"
                         : "[a] : " + fastHint + "   |   [x] : Reset   |   [b] : Back";
+                }
+                else if (selectedConfig?.Action != null)
+                {
+                    controls2 = keyboard
+                        ? "Enter: Select   |   Esc: Back"
+                        : "[a] : Select   |   [b] : Back";
                 }
                 else
                 {

@@ -187,6 +187,59 @@ namespace SaS1ModOptions
                 new Keybind(entry), false));
         }
 
+        /// <summary>
+        ///     Registers a button row that is not tied to a config entry.
+        ///     Accept or a left click runs <paramref name="activate" />.
+        ///     The callbacks run on the game thread, <paramref name="label" />, <paramref name="value" /> and <paramref name="visible" /> every frame, so they must be fast.
+        /// </summary>
+        /// <param name="modName">Mod name shown in the top tab row.</param>
+        /// <param name="category">Category shown in the second tab row. When null, the mod name is used.</param>
+        /// <param name="label">Text shown on the left side of the row. Rows with the same order are sorted by the label they have when the menu opens.</param>
+        /// <param name="value">Text shown on the right side of the row. Can be null.</param>
+        /// <param name="activate">Called when the row is used. Can be null for a row that only shows text.</param>
+        /// <param name="order">Ascending sort order within the mod.</param>
+        /// <param name="description">Text shown below the menu while the row is selected.</param>
+        /// <param name="visible">When it returns false the row is hidden, also while the menu is open. Null means always visible.</param>
+        public static void RegisterAction(string modName, string category, Func<string> label, Func<string> value,
+            Action activate, int order = 0, string description = null, Func<bool> visible = null)
+        {
+            if (label == null)
+                throw new ArgumentNullException(nameof(label));
+
+            RegisteredConfigs.Add(new RegisteredConfig(null, modName, category, null, order, false, null, null, false)
+            {
+                Action = new ActionRow(label, value, activate, description, visible)
+            });
+        }
+
+        /// <summary>
+        ///     The callbacks of a button row, see RegisterAction.
+        /// </summary>
+        internal sealed class ActionRow(
+            Func<string> label,
+            Func<string> value,
+            Action activate,
+            string description,
+            Func<bool> visible)
+        {
+            public string Label => label() ?? "";
+            public string Value => value?.Invoke() ?? "";
+            public string Description => description ?? "";
+            public bool Visible => visible?.Invoke() ?? true;
+
+            public void Activate()
+            {
+                try
+                {
+                    activate?.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    LogError("Action \"" + Label + "\" failed: " + ex);
+                }
+            }
+        }
+
         public sealed class RegisteredConfig(
             ConfigEntryBase entry,
             string modName,
@@ -200,16 +253,26 @@ namespace SaS1ModOptions
         {
             private readonly Dictionary<int, ConfigEntryBase> _playerEntries = new();
 
+            /// <summary>
+            ///     Null for button rows.
+            /// </summary>
             public ConfigEntryBase GlobalEntry { get; private set; } = entry;
             public string ModName { get; private set; } = modName;
             public string Category { get; private set; } = string.IsNullOrEmpty(category) ? modName : category;
-            public string DisplayName { get; private set; } = displayName;
+            public string DisplayName => Action != null ? Action.Label : displayName;
             public int Order { get; private set; } = order;
             public bool IsPerPlayer { get; private set; } = perPlayer;
             public bool IsPercent { get; private set; } = showAsPercent;
             public string[] AcceptableValues { get; private set; } = acceptableValues;
             public Keybind Keybind { get; private set; } = keybind;
             public bool IsKeybind => Keybind != null;
+
+            /// <summary>
+            ///     Set when this row is a button without a config entry.
+            /// </summary>
+            internal ActionRow Action { get; set; }
+
+            internal bool IsVisible => Action == null || Action.Visible;
 
             public ConfigEntryBase GetEntryForPlayer(int playerId)
             {
