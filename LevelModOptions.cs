@@ -1171,7 +1171,8 @@ namespace SaS1ModOptions
             }
 
             var step = GetStep(entry.SettingType, config, tuning);
-            var next = current + step * (increase ? 1.0 : -1.0);
+            // Rounding keeps the error of repeated steps from adding up, for example to 0.9999999 instead of 1.
+            var next = Math.Round(current + step * (increase ? 1.0 : -1.0), 2);
 
             if (TryGetRange(entry, out var min, out var max))
             {
