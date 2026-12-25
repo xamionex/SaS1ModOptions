@@ -36,9 +36,10 @@ This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It r
 - Escape, or B: cancel capture or leave the menu.
 - Tab, LB and RB: switch the focused tab.
 - Shift, Ctrl, LT and RT: switch mod tabs.
-- Color rows: Left and Right select R, G, B or A. Up and Down change the selected channel. Enter,
-  Space or A toggles Fast on and off. Escape or B closes the editor. The mouse wheel and left or
-  right click change the active channel.
+- Color rows: Left and Right select R, G, B or A. Up and Down change the selected channel. Escape
+  or B closes the editor. The mouse wheel and left or right click change the active channel.
+- Number and color rows: Enter, Space or A switches Fine Tuning between Finest, Fine and Rough,
+  which sets how much each press changes the value.
 - Mouse hover selects, left click accepts, right click decreases, and the wheel scrolls.
 - Wrapping left from the first category of a mod lands on the last category of the previous mod,
   including when that mod has no category tabs.

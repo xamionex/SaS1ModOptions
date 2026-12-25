@@ -57,7 +57,26 @@ namespace SaS1ModOptions
         private TabFocus _tabFocus = TabFocus.List;
 
         private int _currentPlayerId;
-        private bool _fast;
+
+        // Step size used to change number and color options.
+        private enum FineTuning
+        {
+            Finest,
+            Fine,
+            Rough
+        }
+
+        private FineTuning _fineTuning = FineTuning.Fine;
+
+        // Step sizes in the order of FineTuning.
+        // Percentages are shown without decimals, so they never change by less than 1 percent.
+        // Whole numbers can not change by less than 1, so Finest and Fine are the same for them.
+        private static readonly double[] DecimalSteps = [0.01, 0.05, 0.5];
+        private static readonly double[] PercentSteps = [0.01, 0.05, 0.1];
+        private static readonly double[] WholeNumberSteps = [1.0, 1.0, 10.0];
+        private static readonly float[] ColorSteps = [1f, 5f, 10f];
+        private static readonly float[] ColorAlphaSteps = [0.01f, 0.05f, 0.1f];
+
         private int _lastInputFrame = -1;
         private Vector2 _lastMousePos;
         private bool _switchHeld;
@@ -106,7 +125,7 @@ namespace SaS1ModOptions
             _rebindCapture = null;
             _colorEditConfig = null;
             _colorComponent = 0;
-            _fast = false;
+            _fineTuning = FineTuning.Fine;
             _tabFocus = TabFocus.List;
             _lastInputFrame = -1;
             _switchHeld = false;
@@ -211,7 +230,7 @@ namespace SaS1ModOptions
 
             _selectedIndex = selectedIndex;
             _scrollIndex = 0;
-            _fast = false;
+            _fineTuning = FineTuning.Fine;
         }
 
         /// <summary>
@@ -507,7 +526,7 @@ namespace SaS1ModOptions
                         return;
                 }
 
-                _fast = false;
+                _fineTuning = FineTuning.Fine;
                 MenuSound.PlaySelect();
                 EnsureVisible();
                 return;
@@ -569,11 +588,11 @@ namespace SaS1ModOptions
 
                 if (IsBool(config) || IsEnumOrList(config))
                 {
-                    ChangeValue(config, true, false);
+                    ChangeValue(config, true, _fineTuning);
                     return;
                 }
 
-                _fast = !_fast;
+                CycleFineTuning();
                 MenuSound.PlaySelect();
                 return;
             }
@@ -589,7 +608,7 @@ namespace SaS1ModOptions
                 return;
             }
 
-            ChangeValue(config, p.keyRight, _fast);
+            ChangeValue(config, p.keyRight, _fineTuning);
         }
 
         private bool HandleMouseInput(Player p)
@@ -616,7 +635,7 @@ namespace SaS1ModOptions
                     var maxScroll = Math.Max(0, _displayedConfigs.Count - rows);
                     _scrollIndex = Clamp(_scrollIndex + (up ? 1 : -1), 0, maxScroll);
                     _tabFocus = TabFocus.List;
-                    _fast = false;
+                    _fineTuning = FineTuning.Fine;
                     _edgeNextMs = unchecked(Environment.TickCount + 140);
                 }
 
@@ -757,7 +776,7 @@ namespace SaS1ModOptions
                 }
                 else
                 {
-                    ChangeValue(config, leftClick, _fast);
+                    ChangeValue(config, leftClick, _fineTuning);
                 }
 
                 EnsureVisible();
@@ -876,7 +895,7 @@ namespace SaS1ModOptions
         {
             _colorEditConfig = config;
             _colorComponent = 0;
-            _fast = false;
+            _fineTuning = FineTuning.Fine;
             MenuSound.PlayAccept();
         }
 
@@ -896,7 +915,7 @@ namespace SaS1ModOptions
 
             if (p.keyAccept || p.keyYToggle)
             {
-                _fast = !_fast;
+                CycleFineTuning();
                 MenuSound.PlaySelect();
                 return;
             }
@@ -910,7 +929,7 @@ namespace SaS1ModOptions
 
             if (p.keyUp || p.keyDown)
             {
-                AdjustColor(config, p.keyUp, _fast);
+                AdjustColor(config, p.keyUp, _fineTuning);
                 MenuSound.PlaySelect();
                 return;
             }
@@ -924,7 +943,7 @@ namespace SaS1ModOptions
             {
                 MouseMgr.isScrollUp = 0f;
                 MouseMgr.isScrollDown = 0f;
-                AdjustColor(config, wheelDown, _fast);
+                AdjustColor(config, wheelDown, _fineTuning);
                 MenuSound.PlaySelect();
                 return;
             }
@@ -940,30 +959,36 @@ namespace SaS1ModOptions
             if (!TryGetSelectedRowRect(out var row) || !PointInRect(MouseMgr.mLoc, row))
                 return;
 
-            AdjustColor(config, leftClick, _fast);
+            AdjustColor(config, leftClick, _fineTuning);
             MenuSound.PlaySelect();
         }
 
-        private void AdjustColor(SaS1ModOptions.RegisteredConfig config, bool increase, bool fast)
+        private void CycleFineTuning()
+        {
+            _fineTuning = _fineTuning == FineTuning.Rough ? FineTuning.Finest : _fineTuning + 1;
+        }
+
+        private void AdjustColor(SaS1ModOptions.RegisteredConfig config, bool increase, FineTuning tuning)
         {
             var entry = GetActiveEntry(config);
             if (!TryParseColor(entry.BoxedValue as string, out var r, out var g, out var b, out var a))
                 return;
 
             var direction = increase ? 1f : -1f;
+            var step = direction * ColorSteps[(int)tuning];
             switch (_colorComponent)
             {
                 case 0:
-                    r = ClampFloat(r + direction * (fast ? 10f : 1f), 0f, 255f);
+                    r = ClampFloat(r + step, 0f, 255f);
                     break;
                 case 1:
-                    g = ClampFloat(g + direction * (fast ? 10f : 1f), 0f, 255f);
+                    g = ClampFloat(g + step, 0f, 255f);
                     break;
                 case 2:
-                    b = ClampFloat(b + direction * (fast ? 10f : 1f), 0f, 255f);
+                    b = ClampFloat(b + step, 0f, 255f);
                     break;
                 default:
-                    a = ClampFloat(a + direction * (fast ? 0.1f : 0.01f), 0f, 1f);
+                    a = ClampFloat(a + direction * ColorAlphaSteps[(int)tuning], 0f, 1f);
                     break;
             }
 
@@ -1058,10 +1083,10 @@ namespace SaS1ModOptions
             var entry = GetActiveEntry(config);
             entry.BoxedValue = config.GlobalEntry.DefaultValue;
             entry.ConfigFile.Save();
-            _fast = false;
+            _fineTuning = FineTuning.Fine;
         }
 
-        private void ChangeValue(SaS1ModOptions.RegisteredConfig config, bool increase, bool fast)
+        private void ChangeValue(SaS1ModOptions.RegisteredConfig config, bool increase, FineTuning tuning)
         {
             var entry = GetActiveEntry(config);
 
@@ -1080,7 +1105,7 @@ namespace SaS1ModOptions
             }
             else if (IsNumeric(entry.SettingType))
             {
-                StepNumber(config, entry, increase, fast);
+                StepNumber(config, entry, increase, tuning);
             }
             else
             {
@@ -1133,7 +1158,7 @@ namespace SaS1ModOptions
         }
 
         private static void StepNumber(SaS1ModOptions.RegisteredConfig config, ConfigEntryBase entry,
-            bool increase, bool fast)
+            bool increase, FineTuning tuning)
         {
             double current;
             try
@@ -1145,8 +1170,8 @@ namespace SaS1ModOptions
                 return;
             }
 
-            var step = GetStep(entry.SettingType, config);
-            var next = current + step * (increase ? 1.0 : -1.0) * (fast ? 10.0 : 1.0);
+            var step = GetStep(entry.SettingType, config, tuning);
+            var next = current + step * (increase ? 1.0 : -1.0);
 
             if (TryGetRange(entry, out var min, out var max))
             {
@@ -1169,10 +1194,11 @@ namespace SaS1ModOptions
             entry.BoxedValue = value;
         }
 
-        private static double GetStep(Type type, SaS1ModOptions.RegisteredConfig config)
+        private static double GetStep(Type type, SaS1ModOptions.RegisteredConfig config, FineTuning tuning)
         {
-            if (type != typeof(float) && type != typeof(double) && type != typeof(decimal)) return 1.0;
-            return config.IsPercent ? 0.01 : 0.05;
+            if (type != typeof(float) && type != typeof(double) && type != typeof(decimal))
+                return WholeNumberSteps[(int)tuning];
+            return (config.IsPercent ? PercentSteps : DecimalSteps)[(int)tuning];
         }
 
         private static bool TryGetRange(ConfigEntryBase entry, out double min, out double max)
@@ -1591,14 +1617,15 @@ namespace SaS1ModOptions
 
             string controls1;
             string controls2;
+            var tuningHint = "Fine Tuning (" + _fineTuning + ")";
             if (_colorEditConfig != null)
             {
                 controls1 = keyboard
                     ? "Editing color   |   Left/Right: Channel   |   Up/Down: Value"
                     : "Editing color   |   [dpad]: Channel / Value";
                 controls2 = keyboard
-                    ? "Enter: Fast (" + (_fast ? "On" : "Off") + ")   |   Esc: Done"
-                    : "[a] : Fast (" + (_fast ? "On" : "Off") + ")   |   [b] : Done";
+                    ? "Enter: " + tuningHint + "   |   Esc: Done"
+                    : "[a] : " + tuningHint + "   |   [b] : Done";
             }
             else
             {
@@ -1606,12 +1633,11 @@ namespace SaS1ModOptions
                     ? "Shift/Ctrl: Mod Tabs   |   Tab/Z/X: Tabs"
                     : "[lt]  [rt]: Mod Tabs   |   [lb]  [rb]: Tabs";
 
-                var fastHint = "Fast (" + (_fast ? "On" : "Off") + ")";
                 if (IsNumericConfig(selectedConfig))
                 {
                     controls2 = keyboard
-                        ? "Enter: " + fastHint + "   |   Backspace: Reset   |   Esc: Back"
-                        : "[a] : " + fastHint + "   |   [x] : Reset   |   [b] : Back";
+                        ? "Enter: " + tuningHint + "   |   Backspace: Reset   |   Esc: Back"
+                        : "[a] : " + tuningHint + "   |   [x] : Reset   |   [b] : Back";
                 }
                 else if (selectedConfig?.Action != null)
                 {
