@@ -172,6 +172,48 @@ namespace SaS1ModOptions
                 acceptableValues, null, showAsPercent));
         }
 
+        /// <summary>
+        ///     Registers a number option with a minimum and maximum value, without a category.
+        ///     See the overload with a category for the parameters.
+        /// </summary>
+        public static void RegisterConfig(ConfigEntryBase entry, string modName, string displayName, int order,
+            double? minValue, double? maxValue = null, bool perPlayer = false, bool showAsPercent = false)
+        {
+            RegisterConfig(entry, modName, null, displayName, order, minValue, maxValue, perPlayer, showAsPercent);
+        }
+
+        /// <summary>
+        ///     Registers a number option with a minimum and maximum value.
+        ///     The limits apply to changes made in the menu.
+        ///     Bind the entry with an <see cref="AcceptableValueRange{T}" /> to also limit values from the config file.
+        /// </summary>
+        /// <param name="entry">The config entry to show. Types that are not numbers ignore the limits.</param>
+        /// <param name="modName">Mod name shown in the top tab row.</param>
+        /// <param name="category">Category shown in the second tab row. When null, the mod name is used.</param>
+        /// <param name="displayName">Label shown next to the value.</param>
+        /// <param name="order">Ascending sort order within the mod.</param>
+        /// <param name="minValue">Lowest value the menu can set, or null for no minimum. Use whole numbers for whole number entries.</param>
+        /// <param name="maxValue">Highest value the menu can set, or null for no maximum. Use whole numbers for whole number entries.</param>
+        /// <param name="perPlayer">When true, each local co-op player gets their own copy of the setting.</param>
+        /// <param name="showAsPercent">When true, decimal values are shown as a percentage. The limits stay raw, so a maximum of 2 is 200%.</param>
+        // minValue has no default on purpose, because calls without limits would then be ambiguous with the overloads above.
+        public static void RegisterConfig(ConfigEntryBase entry, string modName, string category, string displayName,
+            int order, double? minValue, double? maxValue = null, bool perPlayer = false, bool showAsPercent = false)
+        {
+            if (entry == null)
+                return;
+
+            if (minValue > maxValue)
+                throw new ArgumentException("minValue " + minValue + " is higher than maxValue " + maxValue + " for \"" + displayName + "\".");
+
+            RegisteredConfigs.Add(new RegisteredConfig(entry, modName, category, displayName, order, perPlayer, null,
+                null, showAsPercent)
+            {
+                MinValue = minValue,
+                MaxValue = maxValue
+            });
+        }
+
         public static void RegisterKeybind(ConfigEntry<string> entry, string modName, string displayName, int order = 0)
         {
             RegisterKeybind(entry, modName, null, displayName, order);
@@ -273,6 +315,22 @@ namespace SaS1ModOptions
             internal ActionRow Action { get; set; }
 
             internal bool IsVisible => Action == null || Action.Visible;
+
+            /// <summary>
+            ///     Limits for numbers changed in the menu, null means no limit.
+            /// </summary>
+            internal double? MinValue { get; set; }
+            internal double? MaxValue { get; set; }
+
+            /// <summary>
+            ///     Keeps a number between MinValue and MaxValue.
+            /// </summary>
+            internal double Clamp(double value)
+            {
+                if (value < MinValue)
+                    return MinValue.Value;
+                return value > MaxValue ? MaxValue.Value : value;
+            }
 
             public ConfigEntryBase GetEntryForPlayer(int playerId)
             {

@@ -25,6 +25,23 @@ namespace SaS1ModOptions
         }
 
         /// <summary>
+        ///     Registers a number config entry with the lowest and highest value the menu can set, null means no limit.
+        ///     Returns false in the same cases as Register, and when minValue is higher than maxValue.
+        ///     It is not an overload of Register, because looking up "Register" by name would then fail with an ambiguous match.
+        /// </summary>
+        public static bool RegisterNumber(object entry, string modName, string category, string displayName,
+            int order, double? minValue, double? maxValue, bool perPlayer, bool showAsPercent)
+        {
+            if (entry is not ConfigEntryBase configEntry || string.IsNullOrEmpty(modName) ||
+                string.IsNullOrEmpty(displayName) || minValue > maxValue)
+                return false;
+
+            SaS1ModOptions.RegisterConfig(configEntry, modName, category, displayName, order, minValue, maxValue,
+                perPlayer, showAsPercent);
+            return true;
+        }
+
+        /// <summary>
         ///     Registers a keybind config entry.
         ///     The entry must use the "KbMod|KbKey|PadMod|PadButton|Enabled" string format.
         /// </summary>

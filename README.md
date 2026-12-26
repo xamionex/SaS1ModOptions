@@ -15,6 +15,7 @@ This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It r
 
 - Mod tabs and category tabs, with paging when the labels do not fit.
 - Bool, number, list, color and keybind rows.
+- Minimum and maximum values for numbers, through `minValue` and `maxValue` of `SaS1ModOptions.RegisterConfig`.
 - Button rows, so mods can add actions with `SaS1ModOptions.RegisterAction`.
 - Per-player settings stored as `_P1` and `_P2` entries.
 - Settings live in `BepInEx/config/amione.SaS1ModOptions.cfg`.

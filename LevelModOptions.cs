@@ -1182,6 +1182,8 @@ namespace SaS1ModOptions
                     next = max;
             }
 
+            next = config.Clamp(next);
+
             object value;
             try
             {
