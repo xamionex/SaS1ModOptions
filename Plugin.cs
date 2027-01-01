@@ -20,7 +20,8 @@ namespace SaS1ModOptions
         internal static ConfigEntry<bool> WrapDown;
         internal static ConfigEntry<bool> WrapUp;
         internal static ConfigEntry<bool> RememberLastPosition;
-        internal static ConfigEntry<float> MenuScale;
+        internal static ConfigEntry<float> MenuWidth;
+        internal static ConfigEntry<float> MenuHeight;
         internal static ConfigEntry<string> SwitchModKey;
         internal static Keybind SwitchModKeyBind;
 
@@ -39,9 +40,12 @@ namespace SaS1ModOptions
                 "When on, reopening the menu restores the last mod, category and setting.");
             SwitchModKey = Config.Bind("Navigation", "SwitchModKey", "None|None|0|0|1",
                 "Optional key or button combo that switches to the next mod tab while the menu is open.");
-            MenuScale = Config.Bind("Appearance", "MenuScale", 1.0f,
-                new ConfigDescription("Scales the full screen Mod Options menu. The in game menu uses the pause panel size.",
+            MenuWidth = Config.Bind("Appearance", "MenuWidth", 1.0f,
+                new ConfigDescription("Width of the full screen Mod Options menu. The in game menu uses the pause panel size.",
                     new AcceptableValueRange<float>(0.5f, 2f)));
+            MenuHeight = Config.Bind("Appearance", "MenuHeight", 1.0f,
+                new ConfigDescription("Height of the full screen Mod Options menu. The in game menu uses the pause panel size.",
+                    new AcceptableValueRange<float>(0.5f, 1.6f)));
 
             RegisterConfig(WrapDown, "Mod Options", "Navigation", "Wrap Around When Going Down", 1);
             RegisterConfig(WrapUp, "Mod Options", "Navigation", "Wrap Around When Going Up", 2);
@@ -49,7 +53,8 @@ namespace SaS1ModOptions
             RegisterKeybind(SwitchModKey, "Mod Options", "Navigation", "Switch Mod Tab", 4);
             if (RegisteredConfigs.Count > 0)
                 SwitchModKeyBind = RegisteredConfigs[RegisteredConfigs.Count - 1].Keybind;
-            RegisterConfig(MenuScale, "Mod Options", "Appearance", "Menu Scale", 1);
+            RegisterConfig(MenuWidth, "Mod Options", "Appearance", "Menu Width", 1);
+            RegisterConfig(MenuHeight, "Mod Options", "Appearance", "Menu Height", 2);
 
             StartConfigWatcher();
 

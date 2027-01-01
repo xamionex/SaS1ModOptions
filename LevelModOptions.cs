@@ -28,6 +28,11 @@ namespace SaS1ModOptions
         private const float BaseTabHeight = 24f;
         private const float BaseItemHeight = 30f;
         private const float BaseFooterLine = 17f;
+        private const int FooterLines = 2;
+        private const int MaxTooltipLines = 2;
+
+        // Small menu heights are raised until this many options fit.
+        private const int MinVisibleRows = 3;
 
         // Replaced with the value text in labels.
         private const string ValueToken = "{value}";
@@ -1354,8 +1359,7 @@ namespace SaS1ModOptions
             if (alpha <= 0f)
                 return;
 
-            var panel = GetPanelRect(dRect);
-            var s = Math.Max(0.5f, panel.Height / BasePanelHeight);
+            var panel = GetPanelRect(dRect, p, out var s);
             var pad = Math.Max(4, (int)(8f * s));
 
             var inner = new Rectangle(panel.X + pad, panel.Y + pad, panel.Width - pad * 2,
@@ -1365,7 +1369,7 @@ namespace SaS1ModOptions
 
             var description = SelectedDescription();
             var tooltipLineHeight = Math.Max(10, (int)(BaseFooterLine * s));
-            var tooltipLines = WrapText(description, 0.40f * s, panel.Width - 20f * s, p, 2);
+            var tooltipLines = WrapText(description, 0.40f * s, panel.Width - 20f * s, p, MaxTooltipLines);
             var tooltipHeight = tooltipLines.Length == 0 ? 0 : tooltipLines.Length * tooltipLineHeight + (int)(22f * s);
             var tooltipGap = Math.Max(4, (int)(8f * s));
             var tooltipOverflow = panel.Bottom + tooltipGap + tooltipHeight - (int)ScrollManager.screenSize.Y;
@@ -1406,8 +1410,7 @@ namespace SaS1ModOptions
             y += gap;
 
             var keyboard = IsKeyboardActive(p);
-            const int footerLines = 2;
-            var footerHeight = Math.Max(30, (int)((BaseFooterLine * footerLines + 6f) * s));
+            var footerHeight = Math.Max(30, (int)((BaseFooterLine * FooterLines + 6f) * s));
             var footerTop = inner.Bottom - footerHeight;
             var listTop = y;
             var listBottom = footerTop - gap;
@@ -1549,32 +1552,76 @@ namespace SaS1ModOptions
             }
         }
 
-        private static Rectangle GetPanelRect(Rectangle dRect)
+        /// <summary>
+        ///     The panel and the scale of its text and spacing.
+        ///     The width and height options only change the panel.
+        /// </summary>
+        private Rectangle GetPanelRect(Rectangle dRect, Player p, out float s)
         {
             if (dRect is { Width: > 0, Height: > 0 })
+            {
+                s = Math.Max(0.5f, dRect.Height / BasePanelHeight);
                 return dRect;
+            }
 
             var hd = ScrollManager.GetHdFactor();
-            var userScale = 1f;
-            if (SaS1ModOptions.MenuScale != null)
-                userScale = SaS1ModOptions.MenuScale.Value;
-            if (userScale < 0.5f)
-                userScale = 0.5f;
-            if (userScale > 2f)
-                userScale = 2f;
+            var defaultHeight = 600f * hd;
+            s = Math.Max(0.5f, Math.Min(defaultHeight, ScrollManager.screenSize.Y - 40f) / BasePanelHeight);
 
-            var width = 760f * hd * userScale;
-            var height = 600f * hd * userScale;
-            var maxWidth = ScrollManager.screenSize.X - 40f;
-            var maxHeight = ScrollManager.screenSize.Y - 40f;
-            if (width > maxWidth)
-                width = maxWidth;
-            if (height > maxHeight)
-                height = maxHeight;
+            var width = Math.Min(760f * hd * SaS1ModOptions.MenuWidth.Value, ScrollManager.screenSize.X - 40f);
+            // The description is drawn below the panel and needs its own space.
+            var maxHeight = ScrollManager.screenSize.Y - 16f - (BaseFooterLine * MaxTooltipLines + 22f + 8f) * s;
+            var height = Math.Min(maxHeight,
+                Math.Max(defaultHeight * SaS1ModOptions.MenuHeight.Value, GetMinHeight(width, s, p)));
 
             var x = (int)((ScrollManager.screenSize.X - width) / 2f);
             var y = (int)((ScrollManager.screenSize.Y - height) / 2f);
             return new Rectangle(x, y, (int)width, (int)height);
+        }
+
+        /// <summary>
+        ///     Panel height that leaves room for a few options.
+        ///     Uses the mod with the most tab rows so the menu does not change size when switching mods.
+        /// </summary>
+        private float GetMinHeight(float width, float s, Player p)
+        {
+            var innerWidth = width - 16f * s;
+            var tabRows = CountTabRows(_modTabs, innerWidth, s, p) + _allConfigs.GroupBy(config => config.ModName)
+                .Select(mod => mod.Select(config => config.Category).Distinct().ToList())
+                .Where(cats => cats.Count > 1)
+                .Select(cats => CountTabRows(cats, innerWidth, s, p))
+                .DefaultIfEmpty(0).Max();
+
+            // The padding is 8 on both sides, and there are 3 gaps of 3 between the tabs, the list and the footer.
+            return (16f + 9f + tabRows * BaseTabHeight + MinVisibleRows * BaseItemHeight +
+                    BaseFooterLine * FooterLines + 6f) * s + tabRows;
+        }
+
+        /// <summary>
+        ///     Number of rows that DrawTabs needs.
+        /// </summary>
+        private static int CountTabRows(List<string> tabs, float innerWidth, float s, Player p)
+        {
+            var rows = 1;
+            var x = 0f;
+            foreach (var tab in tabs)
+            {
+                var width = MeasureTab(tab, s, p);
+                if (x + width > innerWidth && x > 0f)
+                {
+                    x = 0f;
+                    rows++;
+                }
+
+                x += width + 2f * s;
+            }
+
+            return rows;
+        }
+
+        private static float MeasureTab(string tab, float s, Player p)
+        {
+            return Measure(tab, 0.5f * s, p) + 16f * s;
         }
 
         private void PrepareTabHitRects()
@@ -1596,7 +1643,7 @@ namespace SaS1ModOptions
 
             for (var t = 0; t < tabs.Count; t++)
             {
-                var width = Measure(tabs[t], fontSize, p) + 16f * s;
+                var width = MeasureTab(tabs[t], s, p);
                 if (x + width > inner.Right && x > inner.X)
                 {
                     x = inner.X;

@@ -51,7 +51,7 @@ This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It r
 - `WrapDown` and `WrapUp`: wrap past the first and last row.
 - `RememberLastPosition`: reopen on the last mod, category and row.
 - `SwitchModKey`: optional extra key or button that switches to the next mod tab.
-- `MenuScale`: size of the full screen main menu panel.
+- `MenuWidth` and `MenuHeight`: size of the full screen main menu panel. The text keeps its size.
 
 Keybinds use `KbMod|KbKey|PadMod|PadButton|Enabled`. `None` or `0` means unset.
 
