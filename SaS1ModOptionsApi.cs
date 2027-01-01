@@ -1,3 +1,4 @@
+using System;
 using BepInEx.Configuration;
 
 namespace SaS1ModOptions
@@ -53,6 +54,26 @@ namespace SaS1ModOptions
 
             SaS1ModOptions.RegisterKeybind(configEntry, modName, category, displayName, order);
             return true;
+        }
+
+        /// <summary>
+        ///     Builds the label of a registered option from its current value, {value} in the label is replaced with the value text.
+        ///     The function runs every frame and can return null for the registered label, pass null to remove it.
+        ///     Returns false when the entry is not registered.
+        /// </summary>
+        public static bool SetDisplayName(object entry, Func<object, string> getDisplayName)
+        {
+            return SaS1ModOptions.SetNameText(entry as ConfigEntryBase, getDisplayName);
+        }
+
+        /// <summary>
+        ///     Builds the value text of a registered option from its current value.
+        ///     The function runs every frame and can return null for the normal text, pass null to remove it.
+        ///     Returns false when the entry is not registered.
+        /// </summary>
+        public static bool SetValueText(object entry, Func<object, string> getValueText)
+        {
+            return SaS1ModOptions.SetValueText(entry as ConfigEntryBase, getValueText);
         }
 
         /// <summary>

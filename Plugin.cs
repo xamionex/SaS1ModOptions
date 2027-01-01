@@ -190,7 +190,7 @@ namespace SaS1ModOptions
         /// <param name="entry">The config entry to show. Types that are not numbers ignore the limits.</param>
         /// <param name="modName">Mod name shown in the top tab row.</param>
         /// <param name="category">Category shown in the second tab row. When null, the mod name is used.</param>
-        /// <param name="displayName">Label shown next to the value.</param>
+        /// <param name="displayName">Label shown next to the value, {value} in it is replaced with the value text.</param>
         /// <param name="order">Ascending sort order within the mod.</param>
         /// <param name="minValue">Lowest value the menu can set, or null for no minimum. Use whole numbers for whole number entries.</param>
         /// <param name="maxValue">Highest value the menu can set, or null for no maximum. Use whole numbers for whole number entries.</param>
@@ -227,6 +227,82 @@ namespace SaS1ModOptions
 
             RegisteredConfigs.Add(new RegisteredConfig(entry, modName, category, displayName, order, false, null,
                 new Keybind(entry), false));
+        }
+
+        /// <summary>
+        ///     Changes the label of a registered option, also while the menu is open.
+        ///     Rows keep the position they have with the label they were registered with.
+        /// </summary>
+        /// <param name="entry">The config entry that was registered.</param>
+        /// <param name="displayName">New label, {value} in it is replaced with the value text. Null restores the registered label.</param>
+        public static void SetDisplayName(ConfigEntryBase entry, string displayName)
+        {
+            SetNameText(entry, displayName == null ? null : _ => displayName);
+        }
+
+        /// <summary>
+        ///     Builds the label of a registered option from its current value.
+        ///     Rows keep the position they have with the label they were registered with.
+        /// </summary>
+        /// <param name="entry">The config entry that was registered.</param>
+        /// <param name="getDisplayName">
+        ///     Gets the current value and returns the label, {value} in it is replaced with the value text.
+        ///     Runs on the game thread every frame, so it must be fast.
+        ///     For per-player options it gets the value of the player who has the menu open.
+        ///     Return null for the registered label, or pass null to remove the function.
+        /// </param>
+        public static void SetDisplayName<T>(ConfigEntry<T> entry, Func<T, string> getDisplayName)
+        {
+            SetNameText(entry, getDisplayName == null ? null : value => getDisplayName((T)value));
+        }
+
+        /// <summary>
+        ///     Builds the value text of a registered option from its current value, for example "Off" instead of 0.
+        ///     This only changes the text, not the value.
+        /// </summary>
+        /// <param name="entry">The config entry that was registered.</param>
+        /// <param name="getValueText">
+        ///     Gets the current value and returns the text shown on the right side of the row and for {value} in the label.
+        ///     Runs on the game thread every frame, so it must be fast.
+        ///     For per-player options it gets the value of the player who has the menu open.
+        ///     Return null for the normal text, or pass null to remove the function.
+        /// </param>
+        public static void SetValueText<T>(ConfigEntry<T> entry, Func<T, string> getValueText)
+        {
+            SetValueText((ConfigEntryBase)entry, getValueText == null ? null : value => getValueText((T)value));
+        }
+
+        /// <summary>
+        ///     Returns false when the entry is not registered, like SetValueText below.
+        /// </summary>
+        internal static bool SetNameText(ConfigEntryBase entry, Func<object, string> getText)
+        {
+            var text = getText == null ? null : new RowText("Display name", getText);
+            var rows = FindRows(entry);
+            foreach (var row in rows)
+                row.NameText = text;
+            return rows.Count > 0;
+        }
+
+        internal static bool SetValueText(ConfigEntryBase entry, Func<object, string> getText)
+        {
+            var text = getText == null ? null : new RowText("Value text", getText);
+            var rows = FindRows(entry);
+            foreach (var row in rows)
+                row.ValueText = text;
+            return rows.Count > 0;
+        }
+
+        /// <summary>
+        ///     The rows of a config entry, logs an error when there are none.
+        /// </summary>
+        private static List<RegisteredConfig> FindRows(ConfigEntryBase entry)
+        {
+            // Button rows have no entry, so null must not match them.
+            var rows = RegisteredConfigs.Where(row => entry != null && row.GlobalEntry == entry).ToList();
+            if (rows.Count == 0)
+                LogError("Config entry " + (entry?.Definition.Key ?? "null") + " is not registered with SaS1ModOptions.");
+            return rows;
         }
 
         /// <summary>
@@ -282,6 +358,33 @@ namespace SaS1ModOptions
             }
         }
 
+        /// <summary>
+        ///     Text that a mod builds from the current value, see SetDisplayName and SetValueText.
+        /// </summary>
+        internal sealed class RowText(string kind, Func<object, string> getText)
+        {
+            private bool _failed;
+
+            /// <summary>
+            ///     Returns null when the row should show its normal text.
+            /// </summary>
+            public string Get(ConfigEntryBase entry)
+            {
+                try
+                {
+                    return getText(entry.BoxedValue);
+                }
+                catch (Exception ex)
+                {
+                    // This runs every frame, so only the first error is logged.
+                    if (!_failed)
+                        LogError(kind + " of \"" + entry.Definition.Key + "\" failed: " + ex);
+                    _failed = true;
+                    return null;
+                }
+            }
+        }
+
         public sealed class RegisteredConfig(
             ConfigEntryBase entry,
             string modName,
@@ -301,7 +404,18 @@ namespace SaS1ModOptions
             public ConfigEntryBase GlobalEntry { get; private set; } = entry;
             public string ModName { get; private set; } = modName;
             public string Category { get; private set; } = string.IsNullOrEmpty(category) ? modName : category;
+
+            /// <summary>
+            ///     The label from the registration, the menu shows NameText instead when a mod has set it.
+            /// </summary>
             public string DisplayName => Action != null ? Action.Label : displayName;
+
+            /// <summary>
+            ///     Null when the mod did not change the text.
+            /// </summary>
+            internal RowText NameText { get; set; }
+            internal RowText ValueText { get; set; }
+
             public int Order { get; private set; } = order;
             public bool IsPerPlayer { get; private set; } = perPlayer;
             public bool IsPercent { get; private set; } = showAsPercent;

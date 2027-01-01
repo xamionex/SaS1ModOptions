@@ -29,6 +29,9 @@ namespace SaS1ModOptions
         private const float BaseItemHeight = 30f;
         private const float BaseFooterLine = 17f;
 
+        // Replaced with the value text in labels.
+        private const string ValueToken = "{value}";
+
         private List<SaS1ModOptions.RegisteredConfig> _allConfigs =
             [];
 
@@ -1258,34 +1261,68 @@ namespace SaS1ModOptions
             return IsNumeric(GetActiveEntry(config).SettingType);
         }
 
+        /// <summary>
+        ///     Label of a row, with {value} replaced by the value text.
+        /// </summary>
+        private string FormatName(SaS1ModOptions.RegisteredConfig config)
+        {
+            if (config.Action != null)
+                return config.Action.Label;
+
+            var entry = GetActiveEntry(config);
+            var name = config.NameText?.Get(entry) ?? config.DisplayName ?? "";
+            return name.Contains(ValueToken)
+                ? name.Replace(ValueToken, config.ValueText?.Get(entry) ?? FormatPlainValue(config, entry))
+                : name;
+        }
+
         private string FormatValue(SaS1ModOptions.RegisteredConfig config)
         {
             if (config.Action != null)
                 return config.Action.Value;
 
-            if (config.IsKeybind)
-            {
-                return _rebindingConfig == config ? "Press input... (Esc cancels)" : config.Keybind.DisplayString();
-            }
+            if (config.IsKeybind && _rebindingConfig == config)
+                return "Press input... (Esc cancels)";
 
             var entry = GetActiveEntry(config);
-            if (IsColorConfig(config))
+            if (_colorEditConfig == config && IsColorConfig(config))
             {
-                if (!TryParseColor(entry.BoxedValue as string, out var r, out var g, out var b, out var a))
-                    return entry.BoxedValue as string ?? "None";
+                var parts = FormatPlainValue(config, entry).Split(',');
+                parts[_colorComponent] = "[" + parts[_colorComponent] + "]";
+                return string.Join(",", parts);
+            }
 
+            var customText = config.ValueText?.Get(entry);
+            if (customText != null)
+                return customText;
+
+            if (entry.SettingType == typeof(string) && config.AcceptableValues != null &&
+                config.AcceptableValues.Length > 0)
+            {
+                var current = entry.BoxedValue as string;
+                var index = Array.IndexOf(config.AcceptableValues, current);
+                var position = index >= 0 ? index + 1 : 1;
+                return (current ?? "None") + " (" + position + "/" + config.AcceptableValues.Length + ")";
+            }
+
+            return FormatPlainValue(config, entry);
+        }
+
+        /// <summary>
+        ///     The value without the list position or the markers shown while editing.
+        /// </summary>
+        private string FormatPlainValue(SaS1ModOptions.RegisteredConfig config, ConfigEntryBase entry)
+        {
+            if (config.IsKeybind)
+                return config.Keybind.DisplayString();
+
+            if (IsColorConfig(config) &&
+                TryParseColor(entry.BoxedValue as string, out var r, out var g, out var b, out var a))
+            {
                 var red = Math.Round(r).ToString("0", CultureInfo.InvariantCulture);
                 var green = Math.Round(g).ToString("0", CultureInfo.InvariantCulture);
                 var blue = Math.Round(b).ToString("0", CultureInfo.InvariantCulture);
                 var alpha = a.ToString("0.##", CultureInfo.InvariantCulture);
-
-                if (_colorEditConfig == config)
-                {
-                    var parts = new[] { red, green, blue, alpha };
-                    parts[_colorComponent] = "[" + parts[_colorComponent] + "]";
-                    return string.Join(",", parts);
-                }
-
                 return red + "," + green + "," + blue + "," + alpha;
             }
 
@@ -1306,15 +1343,6 @@ namespace SaS1ModOptions
                 return config.IsPercent
                     ? Math.Round(value * 100.0).ToString(CultureInfo.InvariantCulture) + "%"
                     : value.ToString("F2", CultureInfo.InvariantCulture);
-            }
-
-            if (entry.SettingType == typeof(string) && config.AcceptableValues != null &&
-                config.AcceptableValues.Length > 0)
-            {
-                var current = entry.BoxedValue as string;
-                var index = Array.IndexOf(config.AcceptableValues, current);
-                var position = index >= 0 ? index + 1 : 1;
-                return (current ?? "None") + " (" + position + "/" + config.AcceptableValues.Length + ")";
             }
 
             var boxed = entry.BoxedValue;
@@ -1456,7 +1484,7 @@ namespace SaS1ModOptions
                 var size = 0.55f * s;
                 var textY = row.Y + row.Height * 0.5f;
 
-                DrawText(config.DisplayName, new Vector2(row.X + 8f * s, textY), color, size, 0,
+                DrawText(FormatName(config), new Vector2(row.X + 8f * s, textY), color, size, 0,
                     nameWidth, p);
                 DrawText(FormatValue(config), new Vector2(row.Right - 8f * s, textY), color, size, 2,
                     valueWidth, p);

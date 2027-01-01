@@ -17,6 +17,7 @@ This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It r
 - Bool, number, list, color and keybind rows.
 - Minimum and maximum values for numbers, through `minValue` and `maxValue` of `SaS1ModOptions.RegisterConfig`.
 - Button rows, so mods can add actions with `SaS1ModOptions.RegisterAction`.
+- Labels and value texts that change with the value, see [Changing labels](#changing-labels).
 - Per-player settings stored as `_P1` and `_P2` entries.
 - Settings live in `BepInEx/config/amione.SaS1ModOptions.cfg`.
 - Other mods can register settings through `SaS1ModOptionsApi` without a hard reference.
@@ -56,6 +57,45 @@ Keybinds use `KbMod|KbKey|PadMod|PadButton|Enabled`. `None` or `0` means unset.
 
 Color strings use `R,G,B,A` with R, G and B in 0-255 and A in 0-1. A string with four numeric
 parts in those ranges is edited as a color row.
+
+## Changing labels
+
+Write `{value}` in a label to show the current value there. It uses the same text as the right side of the row.
+
+```csharp
+SaS1ModOptions.SaS1ModOptions.RegisterConfig(Kills, "My Mod", "Enemies", "{value} kills needed to spawn minions", 1, minValue: 0);
+```
+
+Use `{{value}}` in `$"..."` strings.
+
+Use `SetDisplayName` and `SetValueText` after registering to build the texts with your own code:
+
+```csharp
+SaS1ModOptions.SaS1ModOptions.SetDisplayName(Kills, kills => kills == 0
+    ? "Kills needed to spawn minions (off)"
+    : "{value} kills needed to spawn minions");
+SaS1ModOptions.SaS1ModOptions.SetValueText(Kills, kills => kills == 0 ? "Off" : null);
+```
+
+- Return null to show the normal text.
+- `SetDisplayName(Kills, "New label")` changes the label without a function.
+- The functions run every frame while the row is visible, so they must be fast.
+- Rows are sorted by the label they were registered with, so they do not move when the label changes.
+- `SaS1ModOptionsApi` has both methods for mods without a reference. There the functions get the value as `object`.
+
+`SetDisplayName` and `SetValueText` need Mod Options 1.5.0. Older versions show `{value}` as plain text.
+To still load with an older version, call them in their own method and catch the error:
+
+```csharp
+try { SetLabels(); }
+catch (MissingMethodException) { }
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+private static void SetLabels()
+{
+    SaS1ModOptions.SaS1ModOptions.SetValueText(Kills, kills => kills == 0 ? "Off" : null);
+}
+```
 
 ## Build
 
