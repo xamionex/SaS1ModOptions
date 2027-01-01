@@ -104,9 +104,10 @@ namespace SaS1ModOptions
         private readonly List<ItemHit> _itemHitRects = [];
 
         // Last-position memory is shared across instances so reopening the menu returns to the same mod, category and option.
-        private static int _lastModIndex;
-        private static readonly Dictionary<string, int> LastCatByMod = new();
-        private static readonly Dictionary<string, int> LastSelectedByCat = new();
+        // Not stored as positions, because those change when mods hide rows.
+        private static string _lastMod;
+        private static readonly Dictionary<string, string> LastCatByMod = new();
+        private static readonly Dictionary<string, SaS1ModOptions.RegisteredConfig> LastSelectedByCat = new();
 
         private struct ItemHit
         {
@@ -152,16 +153,9 @@ namespace SaS1ModOptions
             _allConfigs = [.. SaS1ModOptions.RegisteredConfigs];
             _allConfigs.Sort(CompareConfigs);
 
-            _modTabs = [];
-            foreach (var config in _allConfigs.Where(config => !_modTabs.Contains(config.ModName)))
-            {
-                _modTabs.Add(config.ModName);
-            }
+            _modTabs = GetVisibleMods();
 
-            _currentModIndex = 0;
-            if (SaS1ModOptions.RememberLastPosition.Value && _lastModIndex >= 0 &&
-                _lastModIndex < _modTabs.Count)
-                _currentModIndex = _lastModIndex;
+            _currentModIndex = SaS1ModOptions.RememberLastPosition.Value ? Math.Max(0, _modTabs.IndexOf(_lastMod)) : 0;
 
             _currentCatIndex = 0;
             RefreshDisplayedConfigs();
@@ -169,9 +163,9 @@ namespace SaS1ModOptions
             if (!SaS1ModOptions.RememberLastPosition.Value || _modTabs.Count <= 0 ||
                 _currentModIndex >= _modTabs.Count) return;
             if (!LastCatByMod.TryGetValue(_modTabs[_currentModIndex], out var lastCat) ||
-                lastCat < 0 || lastCat >= _catTabs.Count) return;
-            
-            _currentCatIndex = lastCat;
+                !_catTabs.Contains(lastCat)) return;
+
+            _currentCatIndex = _catTabs.IndexOf(lastCat);
             RefreshDisplayedConfigs();
         }
 
@@ -206,11 +200,7 @@ namespace SaS1ModOptions
                 _currentModIndex = _modTabs.Count - 1;
 
             var mod = _modTabs[_currentModIndex];
-            _catTabs = [];
-            foreach (var cfg in _allConfigs.Where(cfg => cfg.ModName == mod && !_catTabs.Contains(cfg.Category)))
-            {
-                _catTabs.Add(cfg.Category);
-            }
+            _catTabs = GetVisibleCategories(mod);
 
             if (_currentCatIndex < 0)
                 _currentCatIndex = 0;
@@ -231,9 +221,8 @@ namespace SaS1ModOptions
             var selectedIndex = 0;
             if (SaS1ModOptions.RememberLastPosition.Value)
             {
-                if (LastSelectedByCat.TryGetValue(mod + "/" + cat, out var last) &&
-                    last >= 0 && last < _displayedConfigs.Count)
-                    selectedIndex = last;
+                if (LastSelectedByCat.TryGetValue(mod + "/" + cat, out var last))
+                    selectedIndex = Math.Max(0, _displayedConfigs.IndexOf(last));
             }
 
             _selectedIndex = selectedIndex;
@@ -241,12 +230,78 @@ namespace SaS1ModOptions
             _fineTuning = FineTuning.Fine;
         }
 
+        // Mods and categories without visible rows get no tab.
+        private List<string> GetVisibleMods()
+        {
+            return [.. _allConfigs.Where(cfg => cfg.IsVisible).Select(cfg => cfg.ModName).Distinct()];
+        }
+
+        private List<string> GetVisibleCategories(string mod)
+        {
+            return [.. _allConfigs.Where(cfg => cfg.ModName == mod && cfg.IsVisible).Select(cfg => cfg.Category).Distinct()];
+        }
+
         /// <summary>
-        ///     Applies button rows that were shown or hidden while the menu is open, keeping the same row selected.
+        ///     Applies tabs that appeared or disappeared while the menu is open, keeping the same mod and category selected.
+        ///     Returns false when the selected one is gone, its neighbor is shown then.
+        /// </summary>
+        private bool RefreshVisibleTabs()
+        {
+            var mods = GetVisibleMods();
+            if (!mods.SequenceEqual(_modTabs))
+            {
+                var index = _modTabs.Count > 0 ? mods.IndexOf(_modTabs[_currentModIndex]) : -1;
+                _modTabs = mods;
+                _modTabHitRects = [];
+                _currentModIndex = index >= 0 ? index : Clamp(_currentModIndex, 0, Math.Max(0, mods.Count - 1));
+                if (index < 0)
+                {
+                    _lastMod = mods.ElementAtOrDefault(_currentModIndex);
+                    ShowNeighborTab(0);
+                    return false;
+                }
+            }
+
+            if (_modTabs.Count == 0)
+                return false;
+
+            var cats = GetVisibleCategories(_modTabs[_currentModIndex]);
+            if (cats.SequenceEqual(_catTabs))
+                return true;
+
+            var catIndex = cats.IndexOf(_catTabs[_currentCatIndex]);
+            if (catIndex < 0)
+            {
+                ShowNeighborTab(Math.Min(_currentCatIndex, cats.Count - 1));
+                return false;
+            }
+
+            _catTabs = cats;
+            _catTabHitRects = [];
+            _currentCatIndex = catIndex;
+            if (_tabFocus == TabFocus.Cats && cats.Count <= 1)
+                _tabFocus = TabFocus.List;
+            return true;
+        }
+
+        private void ShowNeighborTab(int category)
+        {
+            // The recorded rects belong to the old tabs and rows, the next Draw records them again.
+            _catTabHitRects = [];
+            _itemHitRects.Clear();
+            _currentCatIndex = category;
+            RefreshDisplayedConfigs();
+            RememberCategory();
+            if (_tabFocus == TabFocus.Cats && _catTabs.Count <= 1)
+                _tabFocus = TabFocus.List;
+        }
+
+        /// <summary>
+        ///     Applies rows that were shown or hidden while the menu is open, keeping the same row selected.
         /// </summary>
         private void RefreshVisibleRows()
         {
-            if (_modTabs.Count == 0 || _catTabs.Count == 0)
+            if (!RefreshVisibleTabs())
                 return;
 
             var mod = _modTabs[_currentModIndex];
@@ -271,7 +326,7 @@ namespace SaS1ModOptions
                 return;
 
             _currentModIndex = (_currentModIndex + direction + _modTabs.Count) % _modTabs.Count;
-            _lastModIndex = _currentModIndex;
+            _lastMod = _modTabs[_currentModIndex];
             _currentCatIndex = 0;
             RefreshDisplayedConfigs();
 
@@ -324,7 +379,7 @@ namespace SaS1ModOptions
         private void RememberCategory()
         {
             if (_modTabs.Count > 0 && _currentModIndex >= 0 && _currentModIndex < _modTabs.Count)
-                LastCatByMod[_modTabs[_currentModIndex]] = _currentCatIndex;
+                LastCatByMod[_modTabs[_currentModIndex]] = _catTabs.ElementAtOrDefault(_currentCatIndex);
         }
 
         private ConfigEntryBase GetActiveEntry(SaS1ModOptions.RegisteredConfig config)
@@ -664,10 +719,10 @@ namespace SaS1ModOptions
                     if (t != _currentModIndex)
                     {
                         _currentModIndex = t;
-                        _lastModIndex = t;
+                        _lastMod = _modTabs[t];
                         _currentCatIndex = 0;
-                        RememberCategory();
                         RefreshDisplayedConfigs();
+                        RememberCategory();
                         MenuSound.PlaySelect();
                     }
 
@@ -824,7 +879,7 @@ namespace SaS1ModOptions
                 _catTabs.Count > 0 && _currentCatIndex < _catTabs.Count)
             {
                 LastSelectedByCat[_modTabs[_currentModIndex] + "/" + _catTabs[_currentCatIndex]] =
-                    _selectedIndex;
+                    _displayedConfigs[_selectedIndex];
             }
         }
 
@@ -1297,6 +1352,9 @@ namespace SaS1ModOptions
                 return string.Join(",", parts);
             }
 
+            if (config.ValueHidden)
+                return "";
+
             var customText = config.ValueText?.Get(entry);
             if (customText != null)
                 return customText;
@@ -1482,15 +1540,17 @@ namespace SaS1ModOptions
                     ? new Color(1f, 0.9f, 0.4f, alpha)
                     : new Color(0.88f, 0.88f, 0.88f, alpha);
 
-                var valueWidth = (int)(listWidth * 0.42f);
+                // Without a value the label can use the whole row.
+                var value = FormatValue(config);
+                var valueWidth = config.ValueHidden && value.Length == 0 ? 0 : (int)(listWidth * 0.42f);
                 var nameWidth = listWidth - valueWidth - (int)(16f * s);
                 var size = 0.55f * s;
                 var textY = row.Y + row.Height * 0.5f;
 
                 DrawText(FormatName(config), new Vector2(row.X + 8f * s, textY), color, size, 0,
                     nameWidth, p);
-                DrawText(FormatValue(config), new Vector2(row.Right - 8f * s, textY), color, size, 2,
-                    valueWidth, p);
+                if (value.Length > 0)
+                    DrawText(value, new Vector2(row.Right - 8f * s, textY), color, size, 2, valueWidth, p);
             }
 
             if (showScrollbar && _displayedConfigs.Count > 0)

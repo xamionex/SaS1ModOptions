@@ -278,24 +278,49 @@ namespace SaS1ModOptions
         }
 
         /// <summary>
-        ///     Returns false when the entry is not registered, like SetValueText below.
+        ///     Shows or hides a registered option, also while the menu is open.
+        ///     This only hides the row, the setting keeps its value.
+        ///     Tabs without any visible rows are hidden too.
         /// </summary>
+        /// <param name="entry">The config entry that was registered.</param>
+        /// <param name="visible">False hides the option. Options are visible until this is called.</param>
+        public static void SetVisibility(ConfigEntryBase entry, bool visible)
+        {
+            UpdateRows(entry, row => row.Hidden = !visible);
+        }
+
+        /// <summary>
+        ///     Shows or hides the value on the right side of a registered option, also while the menu is open.
+        ///     The option can still be changed, and {value} in its label still shows the value.
+        ///     The prompts for rebinding a key and editing a color are always shown.
+        /// </summary>
+        /// <param name="entry">The config entry that was registered.</param>
+        /// <param name="visible">False hides the value. Values are visible until this is called.</param>
+        public static void SetValueVisibility(ConfigEntryBase entry, bool visible)
+        {
+            UpdateRows(entry, row => row.ValueHidden = !visible);
+        }
+
+        /// <summary>
+        ///     Returns false when the entry is not registered, like SetNameText and SetValueText below.
+        /// </summary>
+        internal static bool UpdateRows(ConfigEntryBase entry, Action<RegisteredConfig> update)
+        {
+            var rows = FindRows(entry);
+            rows.ForEach(update);
+            return rows.Count > 0;
+        }
+
         internal static bool SetNameText(ConfigEntryBase entry, Func<object, string> getText)
         {
             var text = getText == null ? null : new RowText("Display name", getText);
-            var rows = FindRows(entry);
-            foreach (var row in rows)
-                row.NameText = text;
-            return rows.Count > 0;
+            return UpdateRows(entry, row => row.NameText = text);
         }
 
         internal static bool SetValueText(ConfigEntryBase entry, Func<object, string> getText)
         {
             var text = getText == null ? null : new RowText("Value text", getText);
-            var rows = FindRows(entry);
-            foreach (var row in rows)
-                row.ValueText = text;
-            return rows.Count > 0;
+            return UpdateRows(entry, row => row.ValueText = text);
         }
 
         /// <summary>
@@ -421,6 +446,12 @@ namespace SaS1ModOptions
             internal RowText NameText { get; set; }
             internal RowText ValueText { get; set; }
 
+            /// <summary>
+            ///     Set by mods, see SetVisibility and SetValueVisibility.
+            /// </summary>
+            internal bool Hidden { get; set; }
+            internal bool ValueHidden { get; set; }
+
             public int Order { get; private set; } = order;
             public bool IsPerPlayer { get; private set; } = perPlayer;
             public bool IsPercent { get; private set; } = showAsPercent;
@@ -433,7 +464,7 @@ namespace SaS1ModOptions
             /// </summary>
             internal ActionRow Action { get; set; }
 
-            internal bool IsVisible => Action == null || Action.Visible;
+            internal bool IsVisible => !Hidden && (Action == null || Action.Visible);
 
             /// <summary>
             ///     Limits for numbers changed in the menu, null means no limit.

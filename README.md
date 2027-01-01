@@ -97,6 +97,30 @@ private static void SetLabels()
 }
 ```
 
+## Hiding settings and values
+
+Use `SetVisibility` and `SetValueVisibility` after registering to hide an option or only its value. Pass `true` to show it again:
+
+```csharp
+SaS1ModOptions.SaS1ModOptions.SetVisibility(Kills, false);
+SaS1ModOptions.SaS1ModOptions.SetValueVisibility(Kills, false);
+```
+
+Both also work while the menu is open, so one setting can show or hide another:
+
+```csharp
+SaS1ModOptions.SaS1ModOptions.SetVisibility(Kills, SpawnMinions.Value);
+SpawnMinions.SettingChanged += (_, _) => SaS1ModOptions.SaS1ModOptions.SetVisibility(Kills, SpawnMinions.Value);
+```
+
+- A hidden option keeps its value.
+- Categories and mods without any visible options are hidden too.
+- With a hidden value the option can still be changed, and `{value}` in the label still shows it.
+- The prompts for rebinding a key and editing a color are always shown.
+- `SaS1ModOptionsApi` has both methods for mods without a reference.
+
+`SetVisibility` and `SetValueVisibility` need Mod Options 1.7.0. To still load with an older version, call them the same way as `SetLabels` above.
+
 ## Build
 
 The `lib/` folder must contain the game and BepInEx assemblies and is ignored by git.

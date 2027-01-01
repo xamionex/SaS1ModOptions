@@ -77,6 +77,24 @@ namespace SaS1ModOptions
         }
 
         /// <summary>
+        ///     Shows or hides a registered option, also while the menu is open.
+        ///     Returns false when the entry is not registered.
+        /// </summary>
+        public static bool SetVisibility(object entry, bool visible)
+        {
+            return SaS1ModOptions.UpdateRows(entry as ConfigEntryBase, row => row.Hidden = !visible);
+        }
+
+        /// <summary>
+        ///     Shows or hides the value on the right side of a registered option, {value} in its label still shows it.
+        ///     Returns false when the entry is not registered.
+        /// </summary>
+        public static bool SetValueVisibility(object entry, bool visible)
+        {
+            return SaS1ModOptions.UpdateRows(entry as ConfigEntryBase, row => row.ValueHidden = !visible);
+        }
+
+        /// <summary>
         ///     Returns the ConfigEntryBase that belongs to a player for a per-player entry, creating it on first access.
         ///     Returns the global entry for entries that are not per-player.
         /// </summary>
